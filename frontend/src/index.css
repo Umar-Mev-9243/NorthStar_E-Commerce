@@ -1,0 +1,277 @@
+@import 'tailwindcss';
+:root { font-family: 'Trebuchet MS', sans-serif; color: #252525; background: #f4f2ef; font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
+
+body {
+  margin: 0;
+  min-width: 320px;
+}
+
+#root {
+  min-height: 100svh;
+}
+
+
+
+/* Northstar cinematic welcome — v2 */
+ 
+.ns-root {
+  --mx: 50%;
+  --my: 45%;
+  --px: 0;
+  --py: 0;
+  transition: opacity 0.7s ease, transform 0.75s cubic-bezier(0.7, 0, 0.2, 1), filter 0.7s ease;
+}
+ 
+/* fly-through exit when the CTA is pressed */
+.ns-root[data-leaving="true"] {
+  opacity: 0;
+  transform: scale(1.12);
+  filter: blur(10px);
+  pointer-events: none;
+}
+ 
+/* ---------- atmosphere ---------- */
+.ns-canvas { opacity: 0.9; }
+ 
+.ns-grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 68px 68px;
+  mask-image: radial-gradient(ellipse at center, #000 10%, transparent 78%);
+  transform: translate(calc(var(--px) * -14px), calc(var(--py) * -14px));
+}
+ 
+/* light that follows the cursor */
+.ns-spotlight {
+  background: radial-gradient(
+    420px circle at var(--mx) var(--my),
+    rgba(241, 108, 124, 0.14),
+    transparent 65%
+  );
+}
+ 
+.ns-aurora {
+  background: radial-gradient(circle, rgba(211, 47, 69, 0.28), rgba(211, 47, 69, 0) 68%);
+  filter: blur(70px);
+  animation: ns-breathe 7s ease-in-out infinite;
+}
+ 
+.ns-sweep {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(211, 47, 69, 0.04),
+    rgba(241, 108, 124, 0.2),
+    rgba(255, 255, 255, 0.04),
+    transparent
+  );
+  filter: blur(12px);
+  transform: skewX(-18deg);
+  animation: ns-sweep 10s ease-in-out 1.5s infinite;
+}
+ 
+.ns-grain {
+  opacity: 0.07;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+ 
+.ns-vignette {
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, 0.65) 100%);
+}
+ 
+/* ---------- HUD brackets ---------- */
+.ns-bracket {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border-color: rgba(241, 108, 124, 0.45);
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+  animation: ns-fade 1s ease 0.2s forwards;
+}
+.ns-bracket--tl { top: 14px; left: 14px; border-top: 1px solid; border-left: 1px solid; }
+.ns-bracket--tr { top: 14px; right: 14px; border-top: 1px solid; border-right: 1px solid; }
+.ns-bracket--bl { bottom: 14px; left: 14px; border-bottom: 1px solid; border-left: 1px solid; }
+.ns-bracket--br { bottom: 14px; right: 14px; border-bottom: 1px solid; border-right: 1px solid; }
+ 
+/* ---------- entrance (one orchestrated sequence) ---------- */
+.ns-rise {
+  opacity: 0;
+  animation: ns-rise 1s cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0s) forwards;
+}
+ 
+/* headline: blur-to-sharp reveal, then a slow light pass */
+.ns-title {
+  background-image: linear-gradient(
+    100deg,
+    #ffffff 0%,
+    #f7dde1 38%,
+    #ffffff 50%,
+    #e85a70 78%,
+    #d32f45 100%
+  );
+  background-size: 220% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  letter-spacing: -0.075em;
+  opacity: 0;
+  animation:
+    ns-title-in 1.4s cubic-bezier(0.2, 0.7, 0.2, 1) 0.65s forwards,
+    ns-title-shine 6s ease-in-out 2.2s infinite;
+  filter: drop-shadow(0 0 28px rgba(211, 47, 69, 0.25));
+}
+ 
+/* ---------- emblem ---------- */
+.ns-emblem {
+  transform: translate(calc(var(--px) * 18px), calc(var(--py) * 18px));
+  transition: transform 0.25s ease-out;
+}
+ 
+.ns-dial { animation: ns-spin 70s linear infinite; }
+.ns-ring-reverse { animation: ns-spin 28s linear infinite reverse; }
+.ns-core { animation: ns-float 5s ease-in-out infinite; }
+ 
+.ns-orbit {
+  position: absolute;
+  border: 1px solid rgba(241, 108, 124, 0.4);
+  border-radius: 50%;
+  pointer-events: none;
+  transform-style: preserve-3d;
+}
+.ns-orbit::after {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  content: "";
+  border-radius: 50%;
+  background: #ff8595;
+  box-shadow: 0 0 16px rgba(241, 108, 124, 0.95);
+}
+.ns-orbit--h {
+  inset: 25% -3%;
+  border-color: rgba(241, 108, 124, 0.55);
+  animation: ns-orbit-h 22s linear infinite;
+}
+.ns-orbit--h::after { top: 48%; left: 7%; }
+.ns-orbit--v {
+  inset: -3% 24%;
+  border-color: rgba(255, 255, 255, 0.2);
+  animation: ns-orbit-v 28s linear infinite;
+}
+.ns-orbit--v::after { top: 9%; left: 49%; }
+ 
+/* ---------- progress bar ---------- */
+.ns-bar {
+  background: linear-gradient(90deg, #681326, #d32f45, #f59aa7);
+  box-shadow: 0 0 14px rgba(241, 108, 124, 0.7);
+  transition: width 0.12s linear;
+}
+ 
+/* ---------- CTA ---------- */
+.ns-cta {
+  border-color: rgba(228, 75, 98, 0.25);
+  background: rgba(211, 47, 69, 0.05);
+  color: rgba(255, 255, 255, 0.45);
+  cursor: not-allowed;
+  transition: all 0.4s ease;
+}
+.ns-cta[data-ready="true"] {
+  border-color: rgba(228, 75, 98, 0.7);
+  background: linear-gradient(135deg, rgba(211, 47, 69, 0.38), rgba(211, 47, 69, 0.12));
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 0 42px rgba(211, 47, 69, 0.22);
+}
+.ns-cta[data-ready="true"]:hover {
+  transform: translateY(-2px);
+  border-color: #f16c7c;
+  box-shadow: 0 0 56px rgba(211, 47, 69, 0.4);
+}
+.ns-cta[data-ready="true"]:active { transform: translateY(0) scale(0.98); }
+ 
+.ns-cta-ring { opacity: 0; }
+.ns-cta[data-ready="true"] .ns-cta-ring { animation: ns-cta-ring 2.6s ease-out infinite; }
+ 
+.ns-cta-shine {
+  left: -40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: skewX(-20deg);
+  opacity: 0;
+}
+.ns-cta[data-ready="true"] .ns-cta-shine { animation: ns-cta-shine 3.4s ease-in-out 0.4s infinite; }
+ 
+/* ---------- keyframes ---------- */
+@keyframes ns-rise {
+  from { opacity: 0; transform: translateY(18px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes ns-fade { to { opacity: 1; } }
+@keyframes ns-title-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.96); filter: blur(14px) drop-shadow(0 0 0 transparent); letter-spacing: 0.08em; }
+  to   { opacity: 1; transform: none; filter: blur(0) drop-shadow(0 0 28px rgba(211, 47, 69, 0.25)); letter-spacing: -0.075em; }
+}
+@keyframes ns-title-shine {
+  0%, 15% { background-position: 100% 0; }
+  60%, 100% { background-position: 0% 0; }
+}
+@keyframes ns-breathe {
+  0%, 100% { opacity: 0.75; transform: translate(-50%, -50%) scale(1); }
+  50%      { opacity: 1;    transform: translate(-50%, -50%) scale(1.08); }
+}
+@keyframes ns-spin { to { transform: rotate(360deg); } }
+@keyframes ns-float {
+  0%, 100% { transform: translateY(0) rotate(-12deg); }
+  50%      { transform: translateY(-8px) rotate(-6deg); }
+}
+@keyframes ns-orbit-h {
+  from { transform: rotateX(66deg) rotateZ(0deg); }
+  to   { transform: rotateX(66deg) rotateZ(360deg); }
+}
+@keyframes ns-orbit-v {
+  from { transform: rotateY(66deg) rotateZ(0deg); }
+  to   { transform: rotateY(66deg) rotateZ(-360deg); }
+}
+@keyframes ns-sweep {
+  0%   { opacity: 0; transform: translateX(0) skewX(-18deg); }
+  15%  { opacity: 0.8; }
+  55%  { opacity: 0.35; }
+  100% { opacity: 0; transform: translateX(180vw) skewX(-18deg); }
+}
+@keyframes ns-cta-ring {
+  0%   { opacity: 0.7; transform: scale(1); }
+  100% { opacity: 0;   transform: scale(1.18); }
+}
+@keyframes ns-cta-shine {
+  0%, 55% { left: -40%; opacity: 0; }
+  65%     { opacity: 1; }
+  100%    { left: 130%; opacity: 0; }
+}
+ 
+/* ---------- accessibility ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .ns-root,
+  .ns-rise,
+  .ns-title,
+  .ns-bracket,
+  .ns-aurora,
+  .ns-sweep,
+  .ns-dial,
+  .ns-ring-reverse,
+  .ns-core,
+  .ns-orbit,
+  .ns-cta-ring,
+  .ns-cta-shine,
+  .ns-emblem {
+    animation: none !important;
+    transition: none !important;
+  }
+  .ns-rise,
+  .ns-title,
+  .ns-bracket { opacity: 1 !important; }
+  .ns-title { background-position: 0 0; }
+}
