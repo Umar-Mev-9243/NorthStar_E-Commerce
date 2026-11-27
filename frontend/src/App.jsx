@@ -4,6 +4,7 @@ import { Outlet, useLocation, useNavigate, } from "react-router";
 import { useAuth } from "./context/AuthContext.jsx";
 import Loader from "./AuthLayout/Loader.jsx";
 import NorthstarWelcome from "./AuthLayout/NorthStarWelcome.jsx";
+import { FallingLeaves } from 'falling-leaves/react';
 
 const INTRO_SEEN_KEY = "northstar:intro-seen";
 
@@ -92,6 +93,7 @@ function App() {
   if (!user || AUTH_PATHS.has(pathname)) {
     return (
       <main className="auth-shell">
+        <FallingLeaves fullScreen count={50}/>
         <section
           key={pathname}
           className="auth-intro"

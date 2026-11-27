@@ -22,7 +22,7 @@ function Login() {
 
   setError(googleError);
 
-  // Remove error from URL after reading it
+  // Remove error from URL after reading it`
   const params = new URLSearchParams(searchParams);
   params.delete('error');
 
