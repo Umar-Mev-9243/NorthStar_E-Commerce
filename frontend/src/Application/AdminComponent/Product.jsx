@@ -1,385 +1,429 @@
-import React, { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import {
+  AlertTriangle,
+  ArrowDownWideNarrow,
+  Boxes,
+  CheckCircle2,
+  ChevronDown,
+  CircleDollarSign,
+  FilterX,
+  Package,
+  Pencil,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useNavigate } from "react-router";
-import { SectionHeader, Icon, Badge } from "./AdminDashboard";
 import { useToast } from "../../context/ToastContext.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 
-const Products = ({ products = [] }) => {
+const EMPTY_PRODUCTS = [];
+
+const currency = (value) =>
+  `₹${Number(value || 0).toLocaleString("en-IN", {
+    maximumFractionDigits: 2,
+  })}`;
+
+const getStockState = (product) => {
+  const stock = Number(product?.stock || 0);
+  const threshold = Number(product?.lowStockThreshold ?? 5);
+
+  if (stock <= 0) return { label: "Out of stock", tone: "danger" };
+  if (stock <= threshold) return { label: "Low stock", tone: "warning" };
+  return { label: "In stock", tone: "success" };
+};
+
+function MetricCard({ icon: Icon, label, value, detail, accent = false }) {
+  return (
+    <motion.article
+      className={`ns-management-metric${accent ? " is-accent" : ""}`}
+      whileHover={{ y: -3 }}
+      transition={{ duration: 0.18 }}
+    >
+      <div className="ns-management-metric-top">
+        <span className="ns-management-metric-label">{label}</span>
+        <span className="ns-management-metric-icon"><Icon size={18} /></span>
+      </div>
+      <strong className="ns-management-metric-value">{value}</strong>
+      <span className="ns-management-metric-detail">{detail}</span>
+    </motion.article>
+  );
+}
+
+function ProductStatus({ status }) {
+  const isDraft = status === "draft";
+  return (
+    <span className={`ns-management-chip ${isDraft ? "is-neutral" : "is-success"}`}>
+      <span className="ns-management-chip-dot" />
+      {isDraft ? "Draft" : "Active"}
+    </span>
+  );
+}
+
+function StockStatus({ product }) {
+  const stockState = getStockState(product);
+  return (
+    <span className={`ns-management-chip is-${stockState.tone}`}>
+      <span className="ns-management-chip-dot" />
+      {stockState.label}
+    </span>
+  );
+}
+
+function DeleteProductDialog({ product, busy, onCancel, onConfirm }) {
+  return (
+    <AnimatePresence>
+      {product && (
+        <motion.div
+          className="ns-management-modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !busy) onCancel();
+          }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+        >
+          <motion.section
+            className="ns-management-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ns-delete-product-title"
+            initial={{ opacity: 0, y: 12, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.98 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+          >
+            <div className="ns-management-modal-icon is-danger">
+              <AlertTriangle size={21} />
+            </div>
+            <button
+              type="button"
+              className="ns-management-modal-close"
+              onClick={onCancel}
+              disabled={busy}
+              aria-label="Close confirmation"
+            >
+              <X size={18} />
+            </button>
+            <p className="ns-management-eyebrow">PRODUCT ACTION</p>
+            <h2 id="ns-delete-product-title">Delete this product?</h2>
+            <p className="ns-management-modal-copy">
+              You are about to delete <strong>{product.name}</strong>. This action cannot be undone.
+            </p>
+            <div className="ns-management-modal-actions">
+              <button type="button" className="ns-management-button is-secondary" onClick={onCancel} disabled={busy}>
+                Keep product
+              </button>
+              <button type="button" className="ns-management-button is-danger" onClick={onConfirm} disabled={busy}>
+                <Trash2 size={16} />
+                {busy ? "Deleting…" : "Delete product"}
+              </button>
+            </div>
+          </motion.section>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+export default function Products({ products, onProductDeleted }) {
   const navigate = useNavigate();
   const { showToast } = useToast();
   const { DeleteProduct } = useAuth();
-  const [deletingId, setDeletingId] = useState(null);
-  const [deleteProduct, setDeleteProduct] = useState(null);
+
+  const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
   const [stockStatus, setStockStatus] = useState("");
-  const [sortBy, setSortBy] = useState("");
+  const [sortBy, setSortBy] = useState("name-a-z");
+  const [deletingId, setDeletingId] = useState(null);
+  const [productToDelete, setProductToDelete] = useState(null);
 
+  const safeProducts = Array.isArray(products) ? products : EMPTY_PRODUCTS;
 
-  const categories = useMemo(() => {
-    return [...new Set(
-      products?.map((product) => product.category)
-        .filter(Boolean))];
-  }, [products]);
+  const categories = useMemo(
+    () => [...new Set(safeProducts.map((product) => product?.category).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+    [safeProducts]
+  );
+
+  const metrics = useMemo(() => {
+    const lowStock = safeProducts.filter((product) => {
+      const stock = Number(product?.stock || 0);
+      const threshold = Number(product?.lowStockThreshold ?? 5);
+      return stock > 0 && stock <= threshold;
+    }).length;
+    const outOfStock = safeProducts.filter((product) => Number(product?.stock || 0) <= 0).length;
+    const inventoryValue = safeProducts.reduce(
+      (sum, product) => sum + Number(product?.price || 0) * Number(product?.stock || 0),
+      0
+    );
+
+    return {
+      total: safeProducts.length,
+      lowStock,
+      outOfStock,
+      inventoryValue,
+    };
+  }, [safeProducts]);
 
   const filteredProducts = useMemo(() => {
-    const result = products.filter((product) => {
-      const categoryMatch =
-        !selectedCategory ||
-        product.category === selectedCategory;
+    const search = searchQuery.trim().toLowerCase();
+    const result = safeProducts.filter((product) => {
+      const matchesSearch = !search || [
+        product?.name,
+        product?.brand,
+        product?.sku,
+        product?.category,
+      ].some((value) => String(value || "").toLowerCase().includes(search));
 
-      const stockMatch =
-        !stockStatus ||
-        (stockStatus === "in-stock"
-          ? Number(product.stock) > 0
-          : Number(product.stock) === 0);
+      const stock = Number(product?.stock || 0);
+      const threshold = Number(product?.lowStockThreshold ?? 5);
+      const matchesCategory = !selectedCategory || product?.category === selectedCategory;
+      const matchesStock = !stockStatus || (
+        stockStatus === "in-stock" ? stock > 0 && stock > threshold :
+        stockStatus === "low-stock" ? stock > 0 && stock <= threshold :
+        stockStatus === "out-of-stock" ? stock <= 0 : true
+      );
 
-      return categoryMatch && stockMatch;
+      return matchesSearch && matchesCategory && matchesStock;
     });
 
-    // Sorting
-    switch (sortBy) {
-      case "price-low-high":
-        result.sort((a, b) => Number(a.price) - Number(b.price));
-        break;
-
-      case "price-high-low":
-        result.sort((a, b) => Number(b.price) - Number(a.price));
-        break;
-
-      case "name-a-z":
-        result.sort((a, b) => a.name.localeCompare(b.name));
-        break;
-
-      case "name-z-a":
-        result.sort((a, b) => b.name.localeCompare(a.name));
-        break;
-
-      case "stock-low-high":
-        result.sort((a, b) => Number(a.stock) - Number(b.stock));
-        break;
-
-      case "stock-high-low":
-        result.sort((a, b) => Number(b.stock) - Number(a.stock));
-        break;
-    }
+    result.sort((a, b) => {
+      switch (sortBy) {
+        case "price-low-high": return Number(a?.price || 0) - Number(b?.price || 0);
+        case "price-high-low": return Number(b?.price || 0) - Number(a?.price || 0);
+        case "name-z-a": return String(b?.name || "").localeCompare(String(a?.name || ""));
+        case "stock-low-high": return Number(a?.stock || 0) - Number(b?.stock || 0);
+        case "stock-high-low": return Number(b?.stock || 0) - Number(a?.stock || 0);
+        case "name-a-z":
+        default: return String(a?.name || "").localeCompare(String(b?.name || ""));
+      }
+    });
 
     return result;
-  }, [products, selectedCategory, stockStatus, sortBy]);
+  }, [safeProducts, searchQuery, selectedCategory, stockStatus, sortBy]);
 
-  const HandleDelete = async (productId) => {
+  useEffect(() => {
+    if (!productToDelete || deletingId) return undefined;
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") setProductToDelete(null);
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [productToDelete, deletingId]);
+
+  const hasFilters = Boolean(searchQuery || selectedCategory || stockStatus);
+
+  const clearFilters = () => {
+    setSearchQuery("");
+    setSelectedCategory("");
+    setStockStatus("");
+    setSortBy("name-a-z");
+  };
+
+  const handleDeleteProduct = async () => {
+    if (!productToDelete) return;
+
+    const productId = productToDelete._id;
     try {
       setDeletingId(productId);
       const response = await DeleteProduct(productId);
-      showToast(response?.message || "Product deleted successfully", "success");
-      setDeleteProduct(null);
+      onProductDeleted?.(productId);
+      setProductToDelete(null);
+      showToast(response?.message || "Product deleted successfully.", "success");
     } catch (error) {
-      showToast(error?.message || "Failed to delete product", "error");
+      showToast(error?.message || "Failed to delete product.", "error");
+    } finally {
+      setDeletingId(null);
     }
   };
 
   return (
-    <section className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-[0_10px_30px_rgba(0,0,0,.035)] md:p-6">
-      <SectionHeader
-        title="Products"
-        description="Manage inventory, pricing and catalog visibility"
-        action={
-          <button
-            onClick={() => navigate("/addproduct")}
-            className="cursor-pointer inline-flex items-center gap-2 rounded-xl bg-neutral-950 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-neutral-800"
-          >
-            <Icon name="plus" size={16} />
-            Add product
-          </button>
-        }
-      />
-
-      <div className="mt-5 flex flex-wrap gap-3">
-
-        <div className="relative">
-          <select
-            value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
-            className="appearance-none cursor-pointer rounded-xl border border-neutral-200 bg-white px-4 py-2.5 text-sm font-medium text-neutral-700 outline-none transition hover:bg-neutral-50"
-          >
-            <option value="">Category</option>
-
-            {categories.map((category) => (
-              <option key={category} value={category}>
-                {category}
-              </option>
-            ))}
-          </select>
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">
-            ▾
-          </span>
+    <section className="ns-management ns-products-page">
+      <header className="ns-management-heading">
+        <div>
+          <p className="ns-management-eyebrow"><Package size={13} /> CATALOG MANAGEMENT</p>
+          <h2>Products</h2>
+          <p className="ns-management-description">Manage your catalog, pricing and stock health from one place.</p>
         </div>
+        <button type="button" className="ns-management-button is-primary" onClick={() => navigate("/addproduct")}>
+          <Plus size={17} /> Add product
+        </button>
+      </header>
 
-        {/* Stock Status */}
-        <div className="relative">
-          <select
-            value={stockStatus}
-            onChange={(e) => setStockStatus(e.target.value)}
-            className="appearance-none cursor-pointer rounded-xl border border-neutral-200 bg-white px-4 py-2.5 text-sm font-medium text-neutral-700 outline-none transition hover:bg-neutral-50"
-          >
-            <option value="">Stock Status</option>
-            <option value="in-stock">In Stock</option>
-            <option value="out-of-stock">Out of Stock</option>
-          </select>
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">
-            ▾
-          </span>
-        </div>
-
-        {/* Sort */}
-        <div className="relative">
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
-            className="appearance-none cursor-pointer rounded-xl border border-neutral-200 bg-white px-4 py-2.5 pr-10 text-sm font-medium text-neutral-700 outline-none transition hover:bg-neutral-50"
-          >
-            <option value="">Sort By</option>
-
-            <option value="price-low-high">
-              Price: Low to High
-            </option>
-
-            <option value="price-high-low">
-              Price: High to Low
-            </option>
-
-            <option value="name-a-z">
-              Name: A to Z
-            </option>
-
-            <option value="name-z-a">
-              Name: Z to A
-            </option>
-
-            <option value="stock-low-high">
-              Stock: Low to High
-            </option>
-
-            <option value="stock-high-low">
-              Stock: High to Low
-            </option>
-          </select>
-
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">
-            ▾
-          </span>
-        </div>
-
+      <div className="ns-management-metrics-grid">
+        <MetricCard icon={Boxes} label="Total products" value={metrics.total.toLocaleString("en-IN")} detail="Products in your catalog" />
+        <MetricCard icon={CheckCircle2} label="Low stock" value={metrics.lowStock.toLocaleString("en-IN")} detail="At or below their stock threshold" accent={metrics.lowStock > 0} />
+        <MetricCard icon={AlertTriangle} label="Out of stock" value={metrics.outOfStock.toLocaleString("en-IN")} detail="Products needing replenishment" accent={metrics.outOfStock > 0} />
+        <MetricCard icon={CircleDollarSign} label="Inventory value" value={currency(metrics.inventoryValue)} detail="Current stock × listed price" />
       </div>
 
-      <div className="mt-5 overflow-hidden rounded-2xl border border-neutral-200">
-        <div className="max-h-[65vh] overflow-auto scrollbar-thin">
-          <table className="w-full min-w-[900px] text-left text-sm">
-            <thead className="sticky top-0 z-10 border-b border-neutral-200 bg-neutral-50">
+      <section className="ns-management-panel">
+        <div className="ns-management-panel-heading">
+          <div>
+            <h3>Product catalog</h3>
+            <p>Search, filter and update the products available in your store.</p>
+          </div>
+          <span className="ns-management-count">{filteredProducts.length} of {safeProducts.length} products</span>
+        </div>
+
+        <div className="ns-management-toolbar">
+          <label className="ns-management-search" htmlFor="ns-product-search">
+            <Search size={17} aria-hidden="true" />
+            <input
+              id="ns-product-search"
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search name, SKU, brand…"
+            />
+            {searchQuery && (
+              <button type="button" className="ns-management-clear-search" onClick={() => setSearchQuery("")} aria-label="Clear product search">
+                <X size={15} />
+              </button>
+            )}
+          </label>
+
+          <label className="ns-management-select-wrap">
+            <SlidersHorizontal size={15} aria-hidden="true" />
+            <select value={selectedCategory} onChange={(event) => setSelectedCategory(event.target.value)} aria-label="Filter by category">
+              <option value="">All categories</option>
+              {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+            </select>
+            <ChevronDown size={15} aria-hidden="true" />
+          </label>
+
+          <label className="ns-management-select-wrap">
+            <FilterX size={15} aria-hidden="true" />
+            <select value={stockStatus} onChange={(event) => setStockStatus(event.target.value)} aria-label="Filter by stock status">
+              <option value="">All stock</option>
+              <option value="in-stock">In stock</option>
+              <option value="low-stock">Low stock</option>
+              <option value="out-of-stock">Out of stock</option>
+            </select>
+            <ChevronDown size={15} aria-hidden="true" />
+          </label>
+
+          <label className="ns-management-select-wrap ns-management-sort">
+            <ArrowDownWideNarrow size={15} aria-hidden="true" />
+            <select value={sortBy} onChange={(event) => setSortBy(event.target.value)} aria-label="Sort products">
+              <option value="name-a-z">Name: A to Z</option>
+              <option value="name-z-a">Name: Z to A</option>
+              <option value="price-low-high">Price: Low to high</option>
+              <option value="price-high-low">Price: High to low</option>
+              <option value="stock-low-high">Stock: Low to high</option>
+              <option value="stock-high-low">Stock: High to low</option>
+            </select>
+            <ChevronDown size={15} aria-hidden="true" />
+          </label>
+
+          {hasFilters && (
+            <button type="button" className="ns-management-text-button" onClick={clearFilters}>Clear filters</button>
+          )}
+        </div>
+
+        <div className="ns-management-table-wrap ns-scrollbar">
+          <table className="ns-management-table ns-products-table">
+            <thead>
               <tr>
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Product
-                </th>
-
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  SKU
-                </th>
-
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Category
-                </th>
-
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Price
-                </th>
-
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Stock
-                </th>
-
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Status
-                </th>
-
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Action
-                </th>
+                <th>Product</th>
+                <th>SKU</th>
+                <th>Category</th>
+                <th>Price</th>
+                <th>Stock</th>
+                <th>Visibility</th>
+                <th className="is-right">Actions</th>
               </tr>
             </thead>
-
-            <tbody className="divide-y divide-neutral-100">
-              {filteredProducts.length > 0 ? (
-                filteredProducts?.map((product) => (
-                  <tr
-                    key={product._id}
-                    className="transition hover:bg-neutral-50"
-                  >
-                    <td className="px-4 py-3.5">
-                      <div className="flex min-w-0 items-center gap-3">
-                        {product.imageUrl ? (
-                          <img
-                            src={product.imageUrl}
-                            alt={product.name}
-                            className="size-11 shrink-0 rounded-xl border border-neutral-200 object-cover"
-                          />
-                        ) : (
-                          <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-neutral-100 text-xs font-semibold text-neutral-400">
-                            N/A
-                          </div>
-                        )}
-
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-neutral-900">
-                            {product.name}
-                          </p>
-
-                          <p className="truncate text-xs text-neutral-400">
-                            {product.brand || "No brand"}
-                          </p>
+            <tbody>
+              <AnimatePresence initial={false}>
+                {filteredProducts.map((product) => {
+                  const stock = Number(product?.stock || 0);
+                  return (
+                    <motion.tr key={product._id} layout initial={{ opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} transition={{ duration: 0.16 }}>
+                      <td>
+                        <div className="ns-product-identity">
+                          {product?.imageUrl ? (
+                            <img className="ns-product-thumb" src={product.imageUrl} alt={product?.name || "Product"} loading="lazy" />
+                          ) : (
+                            <span className="ns-product-thumb is-placeholder"><Package size={19} /></span>
+                          )}
+                          <span className="ns-product-copy">
+                            <strong title={product?.name}>{product?.name || "Untitled product"}</strong>
+                            <small>{product?.brand || "No brand listed"}</small>
+                          </span>
                         </div>
-                      </div>
-                    </td>
-
-                    <td className="px-4 py-3.5 text-neutral-500">
-                      {product.sku}
-                    </td>
-
-                    <td className="px-4 py-3.5 text-neutral-600">
-                      {product.category}
-                    </td>
-
-                    <td className="px-4 py-3.5 font-medium text-neutral-900">
-                      Rs.{Number(product.price || 0).toLocaleString("en-IN")}
-                    </td>
-
-                    <td
-                      className={`px-4 py-3.5 font-medium ${product.stock <= product.lowStockThreshold
-                        ? "text-red-600"
-                        : "text-neutral-800"
-                        }`}
-                    >
-                      {product.stock}
-                    </td>
-
-                    <td className="px-4 py-3.5">
-                      {product.status === "draft" ? (
-                        <Badge tone="warning">Draft</Badge>
-                      ) : (
-                        <Badge tone="success">Active</Badge>
-                      )}
-                    </td>
-
-                    <td className="px-4 py-3.5 text-right">
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            navigate(`/edit-product/${product._id}`, {
-                              state: { product },
-                            })
-                          }
-                          className="cursor-pointer rounded-lg border border-neutral-200 px-3 py-2 text-xs font-medium text-neutral-700 transition hover:bg-neutral-50"
-                        >
-                          Edit
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setDeleteProduct(product)}
-                          disabled={deletingId === product._id}
-                          className="cursor-pointer rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          {deletingId === product._id ? "Deleting..." : "Delete"}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              ) : (
+                      </td>
+                      <td><span className="ns-management-mono">{product?.sku || "—"}</span></td>
+                      <td><span className="ns-management-secondary">{product?.category || "Uncategorized"}</span></td>
+                      <td><strong className="ns-management-primary-copy">{currency(product?.price)}</strong></td>
+                      <td>
+                        <div className="ns-product-stock-cell">
+                          <strong className={stock <= Number(product?.lowStockThreshold ?? 5) ? "is-stock-low" : ""}>{stock.toLocaleString("en-IN")}</strong>
+                          <StockStatus product={product} />
+                        </div>
+                      </td>
+                      <td><ProductStatus status={product?.status} /></td>
+                      <td>
+                        <div className="ns-management-row-actions">
+                          <button
+                            type="button"
+                            className="ns-management-icon-action"
+                            onClick={() => navigate(`/edit-product/${product._id}`, { state: { product } })}
+                            aria-label={`Edit ${product?.name || "product"}`}
+                            title="Edit product"
+                          >
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="ns-management-icon-action is-danger"
+                            onClick={() => setProductToDelete(product)}
+                            disabled={deletingId === product._id}
+                            aria-label={`Delete ${product?.name || "product"}`}
+                            title="Delete product"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </motion.tr>
+                  );
+                })}
+              </AnimatePresence>
+              {filteredProducts.length === 0 && (
                 <tr>
-                  <td
-                    colSpan="7"
-                    className="px-4 py-12 text-center text-sm text-neutral-400"
-                  >
-                    No products found.
+                  <td colSpan={7}>
+                    <div className="ns-management-empty">
+                      <span className="ns-management-empty-icon"><Package size={23} /></span>
+                      <strong>{safeProducts.length === 0 ? "Your catalog is empty" : "No products match these filters"}</strong>
+                      <p>{safeProducts.length === 0 ? "Add your first product to start building your catalog." : "Try another search term or clear the active filters."}</p>
+                      {safeProducts.length === 0 ? (
+                        <button type="button" className="ns-management-button is-primary" onClick={() => navigate("/addproduct")}><Plus size={16} /> Add your first product</button>
+                      ) : (
+                        <button type="button" className="ns-management-button is-secondary" onClick={clearFilters}>Clear filters</button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
 
-      {deleteProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl">
-
-            {/* Icon */}
-            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-red-600">
-              <svg
-                viewBox="0 0 24 24"
-                className="h-5 w-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  d="M12 9v4"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M12 17h.01"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-
-            {/* Heading */}
-            <h2 className="text-lg font-semibold text-neutral-900">
-              Delete product?
-            </h2>
-
-            {/* Description */}
-            <p className="mt-2 text-sm leading-6 text-neutral-500">
-              Are you sure you want to delete{" "}
-              <span className="font-semibold text-neutral-800">
-                "{deleteProduct.name}"
-              </span>
-              ? This action cannot be undone.
-            </p>
-
-            {/* Buttons */}
-            <div className="mt-6 flex justify-end gap-3">
-
-              <button
-                type="button"
-                onClick={() => setDeleteProduct(null)}
-                disabled={deletingId === deleteProduct._id}
-                className="cursor-pointer rounded-xl border border-neutral-200 px-4 py-2.5 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50 disabled:opacity-50"
-              >
-                Cancel
-              </button>
-
-              <button
-                type="button"
-                onClick={() => HandleDelete(deleteProduct._id)}
-                disabled={deletingId === deleteProduct._id}
-                className="cursor-pointer rounded-xl bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {deletingId === deleteProduct._id
-                  ? "Deleting..."
-                  : "Delete product"}
-              </button>
-
-            </div>
-          </div>
-        </div>
-      )}
+      <DeleteProductDialog
+        product={productToDelete}
+        busy={Boolean(productToDelete && deletingId === productToDelete._id)}
+        onCancel={() => setProductToDelete(null)}
+        onConfirm={handleDeleteProduct}
+      />
     </section>
   );
-};
-
-export default Products;
+}

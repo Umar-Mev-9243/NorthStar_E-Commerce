@@ -1,0 +1,143 @@
+/*
+ * North Star Admin theme foundation
+ *
+ * Brand colors are drawn from the existing project source:
+ *   #171717  existing admin ink / near-black
+ *   #252525  existing charcoal surface
+ *   #D32F45  existing admin accent red
+ *   #B11226  existing deep-red interaction accent
+ *   #F4F2EF  existing North Star warm off-white
+ *
+ * This stylesheet is intentionally scoped to .ns-admin so it does not
+ * recolor the customer storefront, login/register screens, or welcome page.
+ */
+
+.ns-admin {
+  color-scheme: dark;
+
+  /* Brand palette */
+  --ns-admin-black: #171717;
+  --ns-admin-charcoal: #252525;
+  --ns-admin-cherry: #D32F45;
+  --ns-admin-cherry-deep: #B11226;
+  --ns-admin-warm-white: #F4F2EF;
+
+  /* Semantic colors */
+  --ns-admin-bg: var(--ns-admin-black);
+  --ns-admin-surface: var(--ns-admin-charcoal);
+  --ns-admin-text: var(--ns-admin-warm-white);
+  --ns-admin-text-muted: rgba(244, 242, 239, 0.68);
+  --ns-admin-text-subtle: rgba(244, 242, 239, 0.48);
+
+  /* Glass surfaces */
+  --ns-admin-glass: rgba(244, 242, 239, 0.045);
+  --ns-admin-glass-hover: rgba(244, 242, 239, 0.075);
+  --ns-admin-glass-strong: rgba(37, 37, 37, 0.82);
+  --ns-admin-glass-border: rgba(244, 242, 239, 0.12);
+  --ns-admin-glass-border-strong: rgba(244, 242, 239, 0.2);
+
+  /* Interaction and depth */
+  --ns-admin-focus: rgba(211, 47, 69, 0.24);
+  --ns-admin-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
+  --ns-admin-shadow-soft: 0 10px 28px rgba(0, 0, 0, 0.2);
+  --ns-admin-radius-card: 20px;
+  --ns-admin-motion-fast: 160ms;
+  --ns-admin-motion-base: 220ms;
+  --ns-admin-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  min-height: 100vh;
+  isolation: isolate;
+  color: var(--ns-admin-text);
+  background:
+    radial-gradient(
+      circle at 88% 4%,
+      rgba(211, 47, 69, 0.12),
+      transparent 28rem
+    ),
+    linear-gradient(145deg, var(--ns-admin-black), var(--ns-admin-charcoal));
+}
+
+/* Reusable frosted surfaces. Apply to selected panels, not every element. */
+.ns-admin .ns-glass-panel {
+  background: var(--ns-admin-glass);
+  border: 1px solid var(--ns-admin-glass-border);
+  border-radius: var(--ns-admin-radius-card);
+  box-shadow: var(--ns-admin-shadow-soft);
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
+  backdrop-filter: blur(14px) saturate(125%);
+}
+
+.ns-admin .ns-glass-panel--strong {
+  background: var(--ns-admin-glass-strong);
+  border: 1px solid var(--ns-admin-glass-border-strong);
+  border-radius: var(--ns-admin-radius-card);
+  box-shadow: var(--ns-admin-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  backdrop-filter: blur(18px) saturate(130%);
+}
+
+.ns-admin .ns-glass-interactive {
+  transition:
+    transform var(--ns-admin-motion-base) var(--ns-admin-ease),
+    background-color var(--ns-admin-motion-base) ease,
+    border-color var(--ns-admin-motion-base) ease,
+    box-shadow var(--ns-admin-motion-base) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ns-admin .ns-glass-interactive:hover {
+    transform: translateY(-3px);
+    background: var(--ns-admin-glass-hover);
+    border-color: var(--ns-admin-glass-border-strong);
+    box-shadow: var(--ns-admin-shadow);
+  }
+}
+
+.ns-admin :where(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--ns-admin-cherry);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 4px var(--ns-admin-focus);
+}
+
+.ns-admin .ns-muted {
+  color: var(--ns-admin-text-muted);
+}
+
+.ns-admin .ns-subtle {
+  color: var(--ns-admin-text-subtle);
+}
+
+.ns-admin .ns-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(244, 242, 239, 0.28) transparent;
+  scrollbar-gutter: stable;
+}
+
+.ns-admin .ns-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.ns-admin .ns-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ns-admin .ns-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(244, 242, 239, 0.24);
+  border-radius: 9999px;
+}
+
+.ns-admin .ns-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(244, 242, 239, 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-admin *,
+  .ns-admin *::before,
+  .ns-admin *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

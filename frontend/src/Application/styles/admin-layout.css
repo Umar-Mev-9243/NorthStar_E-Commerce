@@ -1,0 +1,568 @@
+/* North Star admin shell: charcoal glass + cherry-red brand accents. */
+
+.ns-admin-layout {
+  position: relative;
+  min-height: 100vh;
+  overflow-x: clip;
+}
+
+.ns-admin-layout,
+.ns-admin-layout * {
+  box-sizing: border-box;
+}
+
+.ns-admin-sidebar {
+  position: fixed;
+  z-index: 50;
+  inset: 0 auto 0 0;
+  display: flex;
+  width: 280px;
+  flex-direction: column;
+  overflow: hidden;
+  border-right: 1px solid var(--ns-admin-glass-border);
+  background: rgba(20, 20, 20, 0.78);
+  box-shadow: 16px 0 48px rgba(0, 0, 0, 0.16);
+  -webkit-backdrop-filter: blur(22px) saturate(135%);
+  backdrop-filter: blur(22px) saturate(135%);
+  transition: width 240ms var(--ns-admin-ease), transform 240ms var(--ns-admin-ease);
+}
+
+.ns-admin-sidebar.is-collapsed {
+  width: 88px;
+}
+
+.ns-admin-brand {
+  display: flex;
+  min-height: 88px;
+  align-items: center;
+  gap: 13px;
+  padding: 0 22px;
+  border: 0;
+  border-bottom: 1px solid var(--ns-admin-glass-border);
+  background: transparent;
+  color: var(--ns-admin-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ns-admin-brand-mark {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border: 1px solid rgba(211, 47, 69, 0.54);
+  border-radius: 13px;
+  background: linear-gradient(145deg, rgba(211, 47, 69, 0.24), rgba(177, 18, 38, 0.08));
+  box-shadow: 0 8px 24px rgba(177, 18, 38, 0.16), inset 0 1px rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-family: Georgia, serif;
+  font-size: 23px;
+  font-weight: 700;
+}
+
+.ns-admin-brand-copy,
+.ns-admin-user-copy,
+.ns-admin-profile-trigger-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.ns-admin-brand-copy strong {
+  color: var(--ns-admin-text);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.ns-admin-brand-copy small {
+  margin-top: 4px;
+  color: var(--ns-admin-text-subtle);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.19em;
+}
+
+.ns-admin-sidebar-label {
+  padding: 27px 24px 11px;
+  color: var(--ns-admin-text-subtle);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.18em;
+}
+
+.ns-admin-nav {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  padding: 0 13px 18px;
+}
+
+.ns-admin-nav-link {
+  position: relative;
+  display: flex;
+  min-height: 47px;
+  align-items: center;
+  gap: 13px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: transparent;
+  color: rgba(244, 242, 239, 0.63);
+  text-align: left;
+  cursor: pointer;
+  transition: color 180ms ease, border-color 180ms ease, background 180ms ease;
+}
+
+.ns-admin-nav-link:hover {
+  border-color: rgba(244, 242, 239, 0.08);
+  background: rgba(244, 242, 239, 0.055);
+  color: var(--ns-admin-text);
+}
+
+.ns-admin-nav-link.is-active {
+  border-color: rgba(211, 47, 69, 0.27);
+  background: linear-gradient(100deg, rgba(211, 47, 69, 0.2), rgba(211, 47, 69, 0.055));
+  color: #fff;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.035);
+}
+
+.ns-admin-nav-link.is-active::before {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: -1px;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+  background: var(--ns-admin-cherry);
+  box-shadow: 0 0 14px rgba(211, 47, 69, 0.6);
+  content: "";
+}
+
+.ns-admin-nav-icon {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  place-items: center;
+}
+
+.ns-admin-nav-label {
+  overflow: hidden;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 560;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ns-admin-nav-chevron {
+  margin-left: auto;
+  color: rgba(244, 242, 239, 0.58);
+}
+
+.ns-admin-sidebar-bottom {
+  padding: 14px 12px 17px;
+  border-top: 1px solid var(--ns-admin-glass-border);
+}
+
+.ns-admin-user-card {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 11px;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: rgba(244, 242, 239, 0.035);
+  color: var(--ns-admin-text);
+  text-align: left;
+  cursor: pointer;
+  transition: background 180ms ease, border-color 180ms ease;
+}
+
+.ns-admin-user-card:hover,
+.ns-admin-user-card.is-active {
+  border-color: rgba(211, 47, 69, 0.25);
+  background: rgba(211, 47, 69, 0.1);
+}
+
+.ns-admin-avatar {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  place-items: center;
+  border: 1px solid rgba(211, 47, 69, 0.34);
+  border-radius: 50%;
+  background: linear-gradient(145deg, #3a2025, #211719);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.ns-admin-user-copy {
+  flex: 1;
+  overflow: hidden;
+}
+
+.ns-admin-user-copy strong,
+.ns-admin-profile-trigger-copy strong {
+  overflow: hidden;
+  color: var(--ns-admin-text);
+  font-size: 11px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ns-admin-user-copy small,
+.ns-admin-profile-trigger-copy small {
+  margin-top: 3px;
+  color: var(--ns-admin-text-subtle);
+  font-size: 10px;
+}
+
+.ns-admin-user-action {
+  flex: 0 0 auto;
+  color: var(--ns-admin-text-subtle);
+}
+
+.ns-admin-sidebar.is-collapsed .ns-admin-brand {
+  justify-content: center;
+  padding: 0;
+}
+
+.ns-admin-sidebar.is-collapsed .ns-admin-brand-copy,
+.ns-admin-sidebar.is-collapsed .ns-admin-sidebar-label,
+.ns-admin-sidebar.is-collapsed .ns-admin-nav-label,
+.ns-admin-sidebar.is-collapsed .ns-admin-nav-chevron,
+.ns-admin-sidebar.is-collapsed .ns-admin-user-copy,
+.ns-admin-sidebar.is-collapsed .ns-admin-user-action {
+  display: none;
+}
+
+.ns-admin-sidebar.is-collapsed .ns-admin-nav {
+  padding-right: 12px;
+  padding-left: 12px;
+}
+
+.ns-admin-sidebar.is-collapsed .ns-admin-nav-link {
+  justify-content: center;
+  padding: 0;
+}
+
+.ns-admin-sidebar.is-collapsed .ns-admin-user-card {
+  justify-content: center;
+  padding: 8px 0;
+}
+
+.ns-admin-main {
+  min-width: 0;
+  min-height: 100vh;
+  margin-left: 280px;
+  transition: margin-left 240ms var(--ns-admin-ease);
+}
+
+.ns-admin-main.is-collapsed {
+  margin-left: 88px;
+}
+
+.ns-admin-topbar {
+  position: sticky;
+  z-index: 30;
+  top: 0;
+  display: flex;
+  min-height: 86px;
+  align-items: center;
+  gap: 22px;
+  padding: 14px clamp(20px, 3vw, 38px);
+  border-bottom: 1px solid var(--ns-admin-glass-border);
+  background: rgba(23, 23, 23, 0.72);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  backdrop-filter: blur(20px) saturate(135%);
+}
+
+.ns-admin-topbar-leading {
+  display: flex;
+  min-width: 185px;
+  align-items: center;
+  gap: 15px;
+}
+
+.ns-admin-icon-button {
+  display: grid;
+  width: 39px;
+  height: 39px;
+  flex: 0 0 39px;
+  place-items: center;
+  border: 1px solid var(--ns-admin-glass-border);
+  border-radius: 12px;
+  background: rgba(244, 242, 239, 0.045);
+  color: var(--ns-admin-text-muted);
+  cursor: pointer;
+  transition: border-color 180ms ease, background 180ms ease, color 180ms ease;
+}
+
+.ns-admin-icon-button:hover {
+  border-color: rgba(211, 47, 69, 0.35);
+  background: rgba(211, 47, 69, 0.12);
+  color: #fff;
+}
+
+.ns-admin-mobile-menu {
+  display: none;
+}
+
+.ns-admin-page-heading > span {
+  color: var(--ns-admin-text-subtle);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.ns-admin-page-heading > span i {
+  padding: 0 5px;
+  color: var(--ns-admin-cherry);
+  font-style: normal;
+}
+
+.ns-admin-page-heading h1 {
+  margin: 4px 0 0;
+  color: var(--ns-admin-text);
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+
+.ns-admin-search {
+  display: flex;
+  width: min(100%, 440px);
+  min-width: 160px;
+  height: 43px;
+  align-items: center;
+  gap: 11px;
+  margin-left: auto;
+  padding: 0 12px;
+  border: 1px solid var(--ns-admin-glass-border);
+  border-radius: 13px;
+  background: rgba(244, 242, 239, 0.045);
+  color: var(--ns-admin-text-subtle);
+  transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
+}
+
+.ns-admin-search:focus-within {
+  border-color: rgba(211, 47, 69, 0.62);
+  background: rgba(244, 242, 239, 0.065);
+  box-shadow: 0 0 0 4px rgba(211, 47, 69, 0.1);
+}
+
+.ns-admin-search input,
+.ns-admin-search input:focus {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ns-admin-text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.ns-admin-search input::placeholder {
+  color: var(--ns-admin-text-subtle);
+}
+
+.ns-admin-search kbd {
+  flex: 0 0 auto;
+  padding: 3px 6px;
+  border: 1px solid var(--ns-admin-glass-border);
+  border-radius: 5px;
+  color: var(--ns-admin-text-subtle);
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.ns-admin-profile-trigger {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--ns-admin-text-muted);
+  cursor: pointer;
+}
+
+.ns-admin-profile-trigger-copy {
+  max-width: 150px;
+  text-align: left;
+}
+
+.ns-admin-profile-trigger > svg {
+  flex: 0 0 auto;
+  color: var(--ns-admin-text-subtle);
+}
+
+.ns-admin-avatar--topbar {
+  width: 37px;
+  height: 37px;
+  flex-basis: 37px;
+}
+
+.ns-admin-content {
+  width: min(100%, 1660px);
+  min-width: 0;
+  margin: 0 auto;
+  padding: clamp(20px, 3vw, 38px);
+}
+
+/* Existing dashboard tables use this class; keep their scrolling usable. */
+.ns-admin .northstar-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(244, 242, 239, 0.28) transparent;
+  scrollbar-gutter: stable;
+}
+
+.ns-admin .northstar-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.ns-admin .northstar-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ns-admin .northstar-scrollbar::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(23, 23, 23, 0.22);
+}
+
+.ns-admin-backdrop {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  .ns-admin-topbar {
+    gap: 14px;
+  }
+
+  .ns-admin-topbar-leading {
+    min-width: 165px;
+  }
+
+  .ns-admin-search {
+    width: min(100%, 340px);
+  }
+}
+
+@media (max-width: 900px) {
+  .ns-admin-sidebar {
+    width: 280px;
+    transform: translateX(-102%);
+  }
+
+  .ns-admin-sidebar.is-mobile-open {
+    width: 280px;
+    transform: translateX(0);
+  }
+
+  .ns-admin-sidebar.is-collapsed .ns-admin-brand {
+    justify-content: flex-start;
+    padding: 0 22px;
+  }
+
+  .ns-admin-sidebar.is-collapsed .ns-admin-brand-copy,
+  .ns-admin-sidebar.is-collapsed .ns-admin-sidebar-label,
+  .ns-admin-sidebar.is-collapsed .ns-admin-nav-label,
+  .ns-admin-sidebar.is-collapsed .ns-admin-nav-chevron,
+  .ns-admin-sidebar.is-collapsed .ns-admin-user-copy,
+  .ns-admin-sidebar.is-collapsed .ns-admin-user-action {
+    display: initial;
+  }
+
+  .ns-admin-sidebar.is-collapsed .ns-admin-sidebar-label {
+    display: block;
+  }
+
+  .ns-admin-sidebar.is-collapsed .ns-admin-nav-link {
+    justify-content: flex-start;
+    padding: 0 13px;
+  }
+
+  .ns-admin-sidebar.is-collapsed .ns-admin-user-card {
+    justify-content: flex-start;
+    padding: 10px;
+  }
+
+  .ns-admin-main,
+  .ns-admin-main.is-collapsed {
+    margin-left: 0;
+  }
+
+  .ns-admin-mobile-menu {
+    display: grid;
+  }
+
+  .ns-admin-desktop-collapse {
+    display: none;
+  }
+
+  .ns-admin-backdrop {
+    position: fixed;
+    z-index: 45;
+    inset: 0;
+    display: block;
+    border: 0;
+    background: rgba(0, 0, 0, 0.64);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+  }
+}
+
+@media (max-width: 640px) {
+  .ns-admin-topbar {
+    min-height: 74px;
+    gap: 10px;
+    padding: 11px 15px;
+  }
+
+  .ns-admin-topbar-leading {
+    min-width: 0;
+    gap: 10px;
+  }
+
+  .ns-admin-page-heading > span {
+    font-size: 8px;
+  }
+
+  .ns-admin-page-heading h1 {
+    font-size: 17px;
+  }
+
+  .ns-admin-search {
+    display: none;
+  }
+
+  .ns-admin-profile-trigger {
+    margin-left: auto;
+  }
+
+  .ns-admin-profile-trigger-copy,
+  .ns-admin-profile-trigger > svg {
+    display: none;
+  }
+
+  .ns-admin-content {
+    padding: 18px 14px 28px;
+  }
+}

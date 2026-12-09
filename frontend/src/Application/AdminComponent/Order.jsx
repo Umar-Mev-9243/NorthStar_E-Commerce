@@ -1,135 +1,201 @@
-import React, { useMemo, useState } from "react";
-import { SectionHeader, Icon, Badge } from "./AdminDashboard";
-import { useAuth } from "../../context/AuthContext";
-import { useToast } from "../../context/ToastContext";
+import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import {
+  AlertTriangle,
+  ArrowDownToLine,
+  ChevronDown,
+  Clock3,
+  CreditCard,
+  Package,
+  Search,
+  ShoppingBag,
+  Trash2,
+  Truck,
+  X,
+} from "lucide-react";
+import { useAuth } from "../../context/AuthContext.jsx";
+import { useToast } from "../../context/ToastContext.jsx";
 
-const Orders = ({ orders = [], onOrderDeleted, }) => {
+const EMPTY_ORDERS = [];
 
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+const currency = (value) =>
+  `₹${Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
+const getCustomerName = (order) =>
+  order?.user?.fullName || order?.user?.name || order?.user?.email || "Unknown customer";
+
+const getItemCount = (order) =>
+  order?.items?.reduce((total, item) => total + Number(item?.quantity || 0), 0) || 0;
+
+const getProductSummary = (order) => {
+  const items = order?.items || [];
+  if (!items.length) return "No products";
+  const firstName = items[0]?.product?.name || "Product";
+  return items.length === 1 ? firstName : `${firstName} + ${items.length - 1} more`;
+};
+
+const formatDate = (value) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+};
+
+const formatStatus = (value) =>
+  String(value || "unknown").replace(/[-_]/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+function MetricCard({ icon: Icon, label, value, detail, tone = "default" }) {
+  return (
+    <motion.article className={`ns-management-metric${tone === "accent" ? " is-accent" : ""}`} whileHover={{ y: -3 }} transition={{ duration: 0.18 }}>
+      <div className="ns-management-metric-top">
+        <span className="ns-management-metric-label">{label}</span>
+        <span className="ns-management-metric-icon"><Icon size={18} /></span>
+      </div>
+      <strong className="ns-management-metric-value">{value}</strong>
+      <span className="ns-management-metric-detail">{detail}</span>
+    </motion.article>
+  );
+}
+
+function OrderStatus({ status }) {
+  const toneByStatus = {
+    delivered: "success",
+    cancelled: "danger",
+    pending: "warning",
+    confirmed: "accent",
+    processing: "accent",
+    shipped: "accent",
+  };
+  const tone = toneByStatus[String(status || "").toLowerCase()] || "neutral";
+  return (
+    <span className={`ns-management-chip is-${tone}`}>
+      <span className="ns-management-chip-dot" />
+      {formatStatus(status)}
+    </span>
+  );
+}
+
+function PaymentStatus({ status }) {
+  const isPaid = String(status || "").toLowerCase() === "paid";
+  return (
+    <span className={`ns-management-chip ${isPaid ? "is-success" : "is-warning"}`}>
+      <span className="ns-management-chip-dot" />
+      {isPaid ? "Paid" : formatStatus(status || "pending")}
+    </span>
+  );
+}
+
+function DeleteOrderDialog({ order, busy, onCancel, onConfirm }) {
+  return (
+    <AnimatePresence>
+      {order && (
+        <motion.div
+          className="ns-management-modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !busy) onCancel();
+          }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+        >
+          <motion.section
+            className="ns-management-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ns-delete-order-title"
+            initial={{ opacity: 0, y: 12, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.98 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+          >
+            <div className="ns-management-modal-icon is-danger"><AlertTriangle size={21} /></div>
+            <button type="button" className="ns-management-modal-close" onClick={onCancel} disabled={busy} aria-label="Close confirmation"><X size={18} /></button>
+            <p className="ns-management-eyebrow">ORDER ACTION</p>
+            <h2 id="ns-delete-order-title">Remove this order?</h2>
+            <p className="ns-management-modal-copy">
+              Order <strong>#{order._id?.slice(-8)}</strong> will be removed from the admin list. Its order and payment history will be preserved, as described by the existing admin action.
+            </p>
+            <div className="ns-management-modal-actions">
+              <button type="button" className="ns-management-button is-secondary" onClick={onCancel} disabled={busy}>Keep order</button>
+              <button type="button" className="ns-management-button is-danger" onClick={onConfirm} disabled={busy}>
+                <Trash2 size={16} /> {busy ? "Removing…" : "Remove order"}
+              </button>
+            </div>
+          </motion.section>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+export default function Orders({ orders, onOrderDeleted }) {
   const { deleteAdminOrder } = useAuth();
   const { showToast } = useToast();
 
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [paymentFilter, setPaymentFilter] = useState("");
   const [deletingOrderId, setDeletingOrderId] = useState(null);
   const [orderToDelete, setOrderToDelete] = useState(null);
 
+  const safeOrders = Array.isArray(orders) ? orders : EMPTY_ORDERS;
+
+  const metrics = useMemo(() => {
+    const paidOrders = safeOrders.filter((order) => String(order?.paymentStatus || "").toLowerCase() === "paid");
+    const paidRevenue = paidOrders.reduce((sum, order) => sum + Number(order?.totalAmount || 0), 0);
+    const awaitingAction = safeOrders.filter((order) => ["pending", "confirmed"].includes(String(order?.orderStatus || "").toLowerCase())).length;
+    const inTransit = safeOrders.filter((order) => ["processing", "shipped"].includes(String(order?.orderStatus || "").toLowerCase())).length;
+
+    return { total: safeOrders.length, paidRevenue, awaitingAction, inTransit };
+  }, [safeOrders]);
+
   const filteredOrders = useMemo(() => {
     const search = query.trim().toLowerCase();
-
-    return orders.filter((order) => {
-      const orderId = order._id?.toString().toLowerCase() || "";
-
-      const customerName =
-        order.user?.name?.toLowerCase() ||
-        order.user?.fullName?.toLowerCase() ||
-        "";
-
-      const customerEmail =
-        order.user?.email?.toLowerCase() || "";
-
-      const productNames =
-        order.items
-          ?.map((item) => item.product?.name || "")
-          .join(" ")
-          .toLowerCase() || "";
-
-      const matchesSearch =
-        !search ||
-        orderId.includes(search) ||
-        customerName.includes(search) ||
-        customerEmail.includes(search) ||
-        productNames.includes(search);
-
-      const matchesStatus =
-        !statusFilter ||
-        order.orderStatus === statusFilter;
-
-      return matchesSearch && matchesStatus;
+    return safeOrders.filter((order) => {
+      const orderId = String(order?._id || "").toLowerCase();
+      const shortOrderId = orderId.slice(-8);
+      const customerName = getCustomerName(order).toLowerCase();
+      const customerEmail = String(order?.user?.email || "").toLowerCase();
+      const productNames = (order?.items || [])
+        .map((item) => item?.product?.name || "")
+        .join(" ")
+        .toLowerCase();
+      const matchesSearch = !search || [orderId, shortOrderId, customerName, customerEmail, productNames].some((value) => value.includes(search));
+      const matchesStatus = !statusFilter || String(order?.orderStatus || "") === statusFilter;
+      const matchesPayment = !paymentFilter || (
+        paymentFilter === "paid"
+          ? String(order?.paymentStatus || "").toLowerCase() === "paid"
+          : String(order?.paymentStatus || "").toLowerCase() !== "paid"
+      );
+      return matchesSearch && matchesStatus && matchesPayment;
     });
-  }, [orders, query, statusFilter]);
+  }, [safeOrders, query, statusFilter, paymentFilter]);
 
-  const getStatusBadge = (status) => {
-    switch (status) {
-      case "delivered":
-        return <Badge tone="success">Delivered</Badge>;
+  useEffect(() => {
+    if (!orderToDelete || deletingOrderId) return undefined;
 
-      case "cancelled":
-        return <Badge tone="danger">Cancelled</Badge>;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") setOrderToDelete(null);
+    };
 
-      case "pending":
-        return <Badge tone="warning">Pending</Badge>;
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [orderToDelete, deletingOrderId]);
 
-      case "confirmed":
-        return <Badge tone="accent">Confirmed</Badge>;
-
-      case "processing":
-        return <Badge tone="accent">Processing</Badge>;
-
-      case "shipped":
-        return <Badge tone="accent">Shipped</Badge>;
-
-      default:
-        return <Badge tone="warning">{status || "Unknown"}</Badge>;
-    }
-  };
-
-  const formatDate = (date) => {
-    if (!date) return "—";
-
-    return new Date(date).toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-  };
-
-  const getCustomerName = (order) => {
-    return (
-      order.user?.fullName ||
-      order.user?.email ||
-      "Unknown customer"
-    );
-  };
-
-  const getProductSummary = (order) => {
-    if (!order.items?.length) {
-      return "No products";
-    }
-
-    const firstProduct =
-      order.items[0]?.product?.name || "Product";
-
-    if (order.items.length === 1) {
-      return firstProduct;
-    }
-
-    return `${firstProduct} + ${order.items.length - 1} more`;
-  };
-
-  const handleDeleteAdminOrder = async () => {
+  const handleDeleteOrder = async () => {
     if (!orderToDelete) return;
-
-    const order = orderToDelete;
+    const orderId = orderToDelete._id;
 
     try {
-      setDeletingOrderId(order._id);
-
-      await deleteAdminOrder(order._id);
-
-      onOrderDeleted?.(order._id);
-
+      setDeletingOrderId(orderId);
+      await deleteAdminOrder(orderId);
+      onOrderDeleted?.(orderId);
       setOrderToDelete(null);
-
-      showToast(
-        "Order removed from admin list.",
-        "success"
-      );
+      showToast("Order removed from the admin list.", "success");
     } catch (error) {
-      showToast(
-        error?.message || "Failed to remove order.",
-        "error"
-      );
+      showToast(error?.message || "Failed to remove order.", "error");
     } finally {
       setDeletingOrderId(null);
     }
@@ -137,349 +203,188 @@ const Orders = ({ orders = [], onOrderDeleted, }) => {
 
   const handleExportOrders = () => {
     if (!filteredOrders.length) {
-      alert("No orders available to export.");
+      showToast("There are no orders in the current view to export.", "warning");
       return;
     }
 
-    const headers = [
-      "Order ID",
-      "Customer",
-      "Email",
-      "Products",
-      "Items",
-      "Date",
-      "Total Amount",
-      "Payment Status",
-      "Order Status",
-    ];
+    const headers = ["Order ID", "Customer", "Email", "Products", "Items", "Date", "Total Amount", "Payment Status", "Order Status"];
+    const rows = filteredOrders.map((order) => [
+      order?._id || "",
+      getCustomerName(order),
+      order?.user?.email || "",
+      (order?.items || []).map((item) => item?.product?.name || "Unknown product").join(", "),
+      getItemCount(order),
+      order?.createdAt ? new Date(order.createdAt).toLocaleDateString("en-IN") : "",
+      Number(order?.totalAmount || 0),
+      order?.paymentStatus || "Pending",
+      order?.orderStatus || "",
+    ]);
 
-    const rows = filteredOrders.map((order) => {
-      const products =
-        order.items
-          ?.map((item) => item.product?.name || "Unknown Product")
-          .join(", ") || "";
+    const csvContent = [headers, ...rows]
+      .map((row) => row.map((value) => {
+        const raw = String(value ?? "");
+        const safe = /^[\s]*[=+@-]/.test(raw) ? `'${raw}` : raw;
+        return `"${safe.replace(/"/g, '""')}"`;
+      }).join(","))
+      .join("\r\n");
 
-      const totalItems =
-        order.items?.reduce(
-          (total, item) => total + Number(item.quantity || 0),
-          0
-        ) || 0;
-
-      return [
-        order._id || "",
-        order.user?.name || order.user?.fullName || "",
-        order.user?.email || "",
-        products,
-        totalItems,
-        order.createdAt
-          ? new Date(order.createdAt).toLocaleDateString("en-IN")
-          : "",
-        Number(order.totalAmount || 0),
-        order.paymentStatus || "Pending",
-        order.orderStatus || "",
-      ];
-    });
-
-    const csvContent = [
-      headers,
-      ...rows,
-    ]
-      .map((row) =>
-        row
-          .map((value) => `"${String(value).replace(/"/g, '""')}"`)
-          .join(",")
-      )
-      .join("\n");
-
-    const blob = new Blob([csvContent], {
-      type: "text/csv;charset=utf-8;",
-    });
-
+    const blob = new Blob(["\uFEFF", csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
-
     const link = document.createElement("a");
     link.href = url;
-    link.download = `northstar-orders-${new Date()
-      .toISOString()
-      .slice(0, 10)}.csv`;
-
+    link.download = `northstar-orders-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
-    document.body.removeChild(link);
-
-    URL.revokeObjectURL(url);
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Exported ${filteredOrders.length} order${filteredOrders.length === 1 ? "" : "s"}.`, "success");
   };
 
+  const clearFilters = () => {
+    setQuery("");
+    setStatusFilter("");
+    setPaymentFilter("");
+  };
+
+  const hasFilters = Boolean(query || statusFilter || paymentFilter);
+
   return (
-    <section className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-[0_10px_30px_rgba(0,0,0,.035)] md:p-6">
-
-      <SectionHeader
-        title="Orders"
-        description="Manage payments, fulfillment and delivery status"
-        action={
-          <button
-            type="button"
-            onClick={handleExportOrders}
-            className="cursor-pointer inline-flex items-center gap-2 rounded-xl border border-neutral-200 px-4 py-2 text-sm font-medium transition hover:bg-neutral-50"
-          >
-            <Icon name="download" size={16} />
-            Export
-          </button>
-        }
-      />
-
-      {/* Filters */}
-      <div className="mt-5 flex flex-wrap gap-3">
-
-        {/* Search */}
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search orders..."
-          className="w-64 rounded-xl border border-neutral-200 bg-white px-4 py-2.5 text-sm outline-none transition placeholder:text-neutral-400 focus:border-neutral-400"
-        />
-
-        {/* Status */}
-        <div className="relative">
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="cursor-pointer appearance-none rounded-xl border border-neutral-200 bg-white px-4 py-2.5 pr-9 text-sm font-medium text-neutral-700 outline-none transition hover:bg-neutral-50"
-          >
-            <option value="">All statuses</option>
-            <option value="pending">Pending</option>
-            <option value="confirmed">Confirmed</option>
-            <option value="processing">Processing</option>
-            <option value="shipped">Shipped</option>
-            <option value="delivered">Delivered</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
-
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400">
-            ▾
-          </span>
+    <section className="ns-management ns-orders-page">
+      <header className="ns-management-heading">
+        <div>
+          <p className="ns-management-eyebrow"><ShoppingBag size={13} /> ORDER MANAGEMENT</p>
+          <h2>Orders</h2>
+          <p className="ns-management-description">Review purchases, payment progress and fulfillment at a glance.</p>
         </div>
+        <button type="button" className="ns-management-button is-secondary" onClick={handleExportOrders}>
+          <ArrowDownToLine size={17} /> Export CSV
+        </button>
+      </header>
 
-        {/* Result count */}
-        <div className="flex items-center rounded-xl border border-neutral-200 px-4 py-2.5 text-sm text-neutral-500">
-          {filteredOrders.length} orders
-        </div>
+      <div className="ns-management-metrics-grid">
+        <MetricCard icon={ShoppingBag} label="Total orders" value={metrics.total.toLocaleString("en-IN")} detail="Orders currently in your admin list" />
+        <MetricCard icon={Clock3} label="Awaiting action" value={metrics.awaitingAction.toLocaleString("en-IN")} detail="Pending or confirmed orders" tone={metrics.awaitingAction > 0 ? "accent" : "default"} />
+        <MetricCard icon={Truck} label="In fulfillment" value={metrics.inTransit.toLocaleString("en-IN")} detail="Processing or shipped orders" />
+        <MetricCard icon={CreditCard} label="Paid revenue" value={currency(metrics.paidRevenue)} detail={`${safeOrders.filter((order) => String(order?.paymentStatus || "").toLowerCase() === "paid").length} paid orders`} />
       </div>
 
-      {/* Table */}
-      <div className="mt-5 overflow-hidden rounded-2xl border border-neutral-200">
-        <div className="max-h-[65vh] overflow-auto scrollbar-thin">
+      <section className="ns-management-panel">
+        <div className="ns-management-panel-heading">
+          <div>
+            <h3>Order activity</h3>
+            <p>Search customers and products, filter statuses or export the current result.</p>
+          </div>
+          <span className="ns-management-count">{filteredOrders.length} of {safeOrders.length} orders</span>
+        </div>
 
-          <table className="w-full min-w-[1000px] text-left text-sm">
+        <div className="ns-management-toolbar">
+          <label className="ns-management-search" htmlFor="ns-order-search">
+            <Search size={17} aria-hidden="true" />
+            <input id="ns-order-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search order, customer, product…" />
+            {query && <button type="button" className="ns-management-clear-search" onClick={() => setQuery("")} aria-label="Clear order search"><X size={15} /></button>}
+          </label>
 
-            <thead className="sticky top-0 z-10 border-b border-neutral-200 bg-neutral-50">
+          <label className="ns-management-select-wrap">
+            <Truck size={15} aria-hidden="true" />
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filter by order status">
+              <option value="">All order statuses</option>
+              <option value="pending">Pending</option>
+              <option value="confirmed">Confirmed</option>
+              <option value="processing">Processing</option>
+              <option value="shipped">Shipped</option>
+              <option value="delivered">Delivered</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+            <ChevronDown size={15} aria-hidden="true" />
+          </label>
+
+          <label className="ns-management-select-wrap">
+            <CreditCard size={15} aria-hidden="true" />
+            <select value={paymentFilter} onChange={(event) => setPaymentFilter(event.target.value)} aria-label="Filter by payment status">
+              <option value="">All payments</option>
+              <option value="paid">Paid</option>
+              <option value="unpaid">Not paid</option>
+            </select>
+            <ChevronDown size={15} aria-hidden="true" />
+          </label>
+
+          {hasFilters && <button type="button" className="ns-management-text-button" onClick={clearFilters}>Clear filters</button>}
+        </div>
+
+        <div className="ns-management-table-wrap ns-scrollbar">
+          <table className="ns-management-table ns-orders-table">
+            <thead>
               <tr>
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Order
-                </th>
-
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Customer
-                </th>
-
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Products
-                </th>
-
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Date
-                </th>
-
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Total
-                </th>
-
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Payment
-                </th>
-
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Order Status
-                </th>
-
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Action
-                </th>
+                <th>Order</th>
+                <th>Customer</th>
+                <th>Items</th>
+                <th>Date</th>
+                <th>Total</th>
+                <th>Payment</th>
+                <th>Fulfillment</th>
+                <th className="is-right">Action</th>
               </tr>
             </thead>
-
-            <tbody className="divide-y divide-neutral-100">
-
-              {filteredOrders.length > 0 ? (
-                filteredOrders.map((order) => (
-                  <tr
-                    key={order._id}
-                    className="transition hover:bg-neutral-50"
-                  >
-
-                    {/* Order */}
-                    <td className="px-4 py-4">
-                      <p className="font-semibold text-neutral-900">
-                        #{order._id?.slice(-8)}
-                      </p>
+            <tbody>
+              <AnimatePresence initial={false}>
+                {filteredOrders.map((order) => (
+                  <motion.tr key={order._id} layout initial={{ opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} transition={{ duration: 0.16 }}>
+                    <td>
+                      <span className="ns-management-order-id">#{order?._id?.slice(-8) || "—"}</span>
+                      <small className="ns-management-cell-subtext">{getItemCount(order)} item{getItemCount(order) === 1 ? "" : "s"}</small>
                     </td>
-
-                    {/* Customer */}
-                    <td className="px-4 py-4">
-                      <p className="font-medium text-neutral-900">
-                        {getCustomerName(order)}
-                      </p>
-
-                      <p className="mt-0.5 text-xs text-neutral-400">
-                        {order.user?.email || "—"}
-                      </p>
+                    <td>
+                      <div className="ns-order-customer">
+                        <span className="ns-order-avatar">{getCustomerName(order).trim().charAt(0).toUpperCase() || "C"}</span>
+                        <span className="ns-order-customer-copy">
+                          <strong>{getCustomerName(order)}</strong>
+                          <small>{order?.user?.email || "Email not available"}</small>
+                        </span>
+                      </div>
                     </td>
-
-                    {/* Products */}
-                    <td className="px-4 py-4">
-                      <p className="font-medium text-neutral-800">
-                        {getProductSummary(order)}
-                      </p>
-
-                      <p className="mt-0.5 text-xs text-neutral-400">
-                        {order.items?.reduce(
-                          (total, item) =>
-                            total + Number(item.quantity || 0),
-                          0
-                        )}{" "}
-                        items
-                      </p>
+                    <td>
+                      <div className="ns-order-product-summary">
+                        <span className="ns-order-product-icon"><Package size={16} /></span>
+                        <span title={getProductSummary(order)}>{getProductSummary(order)}</span>
+                      </div>
                     </td>
-
-                    {/* Date */}
-                    <td className="px-4 py-4 text-neutral-500">
-                      {formatDate(order.createdAt)}
+                    <td><span className="ns-management-secondary">{formatDate(order?.createdAt)}</span></td>
+                    <td><strong className="ns-management-primary-copy">{currency(order?.totalAmount)}</strong></td>
+                    <td><PaymentStatus status={order?.paymentStatus} /></td>
+                    <td><OrderStatus status={order?.orderStatus} /></td>
+                    <td>
+                      <div className="ns-management-row-actions">
+                        <button type="button" className="ns-management-icon-action is-danger" onClick={() => setOrderToDelete(order)} disabled={deletingOrderId === order._id} aria-label={`Remove order ${order?._id?.slice(-8) || ""}`} title="Remove from admin list">
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
                     </td>
-
-                    {/* Total */}
-                    <td className="px-4 py-4 font-semibold text-neutral-900">
-                      ₹
-                      {Number(
-                        order.totalAmount || 0
-                      ).toLocaleString("en-IN")}
-                    </td>
-
-                    {/* Payment */}
-                    <td className="px-4 py-4">
-                      {order.paymentStatus === "paid" ? (
-                        <Badge tone="success">
-                          Paid
-                        </Badge>
-                      ) : (
-                        <Badge tone="warning">
-                          Pending
-                        </Badge>
-                      )}
-                    </td>
-
-                    {/* Order Status */}
-                    <td className="px-4 py-4">
-                      {getStatusBadge(order.orderStatus)}
-                    </td>
-
-                    {/* Action */}
-                    <td className="px-4 py-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setOrderToDelete(order)}
-                        className="cursor-pointer rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 transition hover:bg-red-50"
-                      >
-                        Delete
-                      </button>
-                    </td>
-
-                  </tr>
-                ))
-              ) : (
+                  </motion.tr>
+                ))}
+              </AnimatePresence>
+              {filteredOrders.length === 0 && (
                 <tr>
-                  <td
-                    colSpan="8"
-                    className="px-4 py-12 text-center text-sm text-neutral-400"
-                  >
-                    No orders found.
+                  <td colSpan={8}>
+                    <div className="ns-management-empty">
+                      <span className="ns-management-empty-icon"><ShoppingBag size={23} /></span>
+                      <strong>{safeOrders.length === 0 ? "No orders yet" : "No orders match these filters"}</strong>
+                      <p>{safeOrders.length === 0 ? "Orders placed by customers will appear here." : "Try another search term or clear the active filters."}</p>
+                      {hasFilters && <button type="button" className="ns-management-button is-secondary" onClick={clearFilters}>Clear filters</button>}
+                    </div>
                   </td>
                 </tr>
               )}
-
             </tbody>
           </table>
-
         </div>
-      </div>
-      
-      {orderToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 backdrop-blur-sm">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-order-title"
-            className="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl"
-          >
-            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-red-600">
-              <svg
-                viewBox="0 0 24 24"
-                className="h-5 w-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path d="M12 9v4" strokeLinecap="round" />
-                <path d="M12 17h.01" strokeLinecap="round" />
-                <path
-                  d="M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
+      </section>
 
-            <h2
-              id="delete-order-title"
-              className="text-lg font-semibold text-neutral-900"
-            >
-              Remove order?
-            </h2>
-
-            <p className="mt-2 text-sm leading-6 text-neutral-500">
-              Are you sure you want to remove order{" "}
-              <span className="font-semibold text-neutral-800">
-                #{orderToDelete._id?.slice(-8)}
-              </span>
-              {" "}from the admin list? Its order and payment history
-              will be preserved.
-            </p>
-
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setOrderToDelete(null)}
-                disabled={deletingOrderId === orderToDelete._id}
-                className="cursor-pointer rounded-xl border border-neutral-200 px-4 py-2.5 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50 disabled:opacity-50"
-              >
-                Cancel
-              </button>
-
-              <button
-                type="button"
-                onClick={handleDeleteAdminOrder}
-                disabled={deletingOrderId === orderToDelete._id}
-                className="cursor-pointer rounded-xl bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {deletingOrderId === orderToDelete._id
-                  ? "Removing..."
-                  : "Remove order"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <DeleteOrderDialog
+        order={orderToDelete}
+        busy={Boolean(orderToDelete && deletingOrderId === orderToDelete._id)}
+        onCancel={() => setOrderToDelete(null)}
+        onConfirm={handleDeleteOrder}
+      />
     </section>
   );
-};
-
-export default Orders;
+}
