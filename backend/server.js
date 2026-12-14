@@ -16,8 +16,7 @@ dns.setServers(["8.8.8.8", "8.8.4.4"]);
 const app = express();
 
 const PORT = process.env.PORT || 8000;
-// const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
-const FRONTEND_URL = "http://localhost:5173";
+const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
 const MONGO_URI = process.env.MONGO_URI;
 const NODE_ENV = process.env.NODE_ENV || "development";
 
