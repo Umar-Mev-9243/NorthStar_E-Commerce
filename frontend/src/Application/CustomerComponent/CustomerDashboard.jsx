@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/AuthContextValue.js";
 
 import Checkout from "../CustomerComponent/components/Checkout.jsx";
 import ProductModal from "./components/ProductModal";

@@ -1,38 +1,30 @@
 import { useState, useEffect } from 'react'
-import { useAuth } from '../context/AuthContext.jsx'
+import { useAuth } from '../context/AuthContextValue.js'
 import { NavLink, useNavigate, useSearchParams } from 'react-router'
 import Loader from "./Loader.jsx";
+import { GOOGLE_AUTH_URL } from "../config/apiConfig.js";
 
 function Login() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [showPassword, setShowPassword] = useState(false)
   const [message, setMessage] = useState(null)
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(() => searchParams.get('error'));
   const [loginLoading, setLoginLoading] = useState(false);
-  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { login } = useAuth();
 
   useEffect(() => {
+    if (!searchParams.has('error')) return;
 
-  const googleError = searchParams.get('error');
-
-  if (!googleError) {
-    return;
-  }
-
-  setError(googleError);
-
-  // Remove error from URL after reading it`
-  const params = new URLSearchParams(searchParams);
-  params.delete('error');
-
-  setSearchParams(params, { replace: true });
-
-}, [searchParams, setSearchParams]);
+    // Keep the message in component state while removing it from the URL.
+    const params = new URLSearchParams(searchParams);
+    params.delete('error');
+    setSearchParams(params, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const handleGoogleLogin = () => {
-  window.location.href = `${import.meta.env.VITE_API_URL}/auth/google`;
-};
+    window.location.assign(GOOGLE_AUTH_URL);
+  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();

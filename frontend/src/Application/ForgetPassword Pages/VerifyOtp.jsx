@@ -10,18 +10,11 @@ function VerifyOtp() {
 
   const [otp, setOtp] = useState('');
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(OtpSentMessage);
   const [loading, setLoading] = useState(false);
   const [countdown, setCountdown] = useState(30);
   const [AttemptsLeft, setAttemptsLeft] = useState(3);
 
-  useEffect(() => {
-      if (OtpSentMessage) {
-        setMessage(OtpSentMessage);
-      }
-  }, [OtpSentMessage])
-  
-  
  useEffect(() => {
   const timer = setInterval(() => {
     setCountdown(current => {

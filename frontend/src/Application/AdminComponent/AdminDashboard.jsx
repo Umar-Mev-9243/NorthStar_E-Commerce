@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { useAuth } from "../../context/AuthContext.jsx";
-import { useToast } from "../../context/ToastContext.jsx";
+import { useAuth } from "../../context/AuthContextValue.js";
+import { useToast } from "../../context/ToastContextValue.js";
 import Profile from "./Profile.jsx";
 import Analytics from "./Analytics.jsx";
 import Customer from "./Customer.jsx";
@@ -479,9 +479,9 @@ export default function AdminDashboard() {
         setProducts(Allproducts);
       } catch (error) {
         showToast(
-          "get all product error: ",
-          error?.response?.data?.message || error.message,
-          "error"
+          error?.response?.data?.message || error?.message || "Unable to load products.",
+          "error",
+          "Products unavailable"
         );
       }
     })();
@@ -494,9 +494,9 @@ export default function AdminDashboard() {
         setOrders(allOrders.orders);
       } catch (error) {
         showToast(
-          "get all orders error: ",
-          error?.response?.data?.message || error.message,
-          "error"
+          error?.response?.data?.message || error?.message || "Unable to load orders.",
+          "error",
+          "Orders unavailable"
         );
 
         return;
@@ -537,16 +537,20 @@ export default function AdminDashboard() {
     )
   }, [orders]);
 
-  const TopSellingProducts = [...(products || [])].sort((a, b) => {
-    return (
-      (unitSoldMap?.[b._id.toString()] || 0) - (unitSoldMap?.[a._id.toString()] || 0)
-    );
-  });
+  const topSellingProducts = useMemo(() => {
+    return [...(products || [])].sort((a, b) => {
+      const soldB = unitSoldMap?.[String(b?._id)] || 0;
+      const soldA = unitSoldMap?.[String(a?._id)] || 0;
+      return soldB - soldA;
+    });
+  }, [products, unitSoldMap]);
 
   const lowStockProducts = useMemo(() => {
-    return products?.filter(
-      (item) => item.stock <= item.lowStockThreshold
-    ) || [];
+    return (products || []).filter((item) => {
+      const stock = Number(item?.stock || 0);
+      const threshold = Number(item?.lowStockThreshold ?? 5);
+      return stock > 0 && stock <= threshold;
+    });
   }, [products]);
 
   //Total revenue calculation.
@@ -590,14 +594,15 @@ export default function AdminDashboard() {
   const monthlyRevenue = useMemo(() => {
     const revenueMap = {};
 
-    orders?.forEach((order) => {
-      const orderDate = new Date(order.createdAt);
+    (orders || [])
+      .filter((order) => String(order?.paymentStatus || "").toLowerCase() === "paid")
+      .forEach((order) => {
+        const orderDate = new Date(order.createdAt);
+        if (Number.isNaN(orderDate.getTime())) return;
 
-      const key = `${orderDate.getFullYear()}-${orderDate.getMonth()}`;
-
-      revenueMap[key] =
-        (revenueMap[key] || 0) + Number(order.totalAmount || 0);
-    });
+        const key = `${orderDate.getFullYear()}-${orderDate.getMonth()}`;
+        revenueMap[key] = (revenueMap[key] || 0) + Number(order.totalAmount || 0);
+      });
 
     const result = [];
     const today = new Date();
@@ -634,7 +639,7 @@ export default function AdminDashboard() {
       weeklyOrders={WeeklyOrder || []}
       weeklyOrderValues={values}
       lowStockProducts={lowStockProducts}
-      topSellingProducts={TopSellingProducts}
+      topSellingProducts={topSellingProducts}
       unitSoldMap={unitSoldMap}
       onAddProduct={HandleAddProduct}
       onViewOrders={() => setActive("orders")}

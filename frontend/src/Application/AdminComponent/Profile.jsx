@@ -1,224 +1,328 @@
-import React from 'react'
-import { useAuth } from "../../context/AuthContext.jsx";
-import { Icon, Badge } from './AdminDashboard.jsx'
-import { useNavigate } from 'react-router';
+import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import {
+  BadgeCheck,
+  ChevronRight,
+  CircleUserRound,
+  Fingerprint,
+  KeyRound,
+  LockKeyhole,
+  LogOut,
+  Mail,
+  ShieldCheck,
+  UserRound,
+  X,
+} from "lucide-react";
+import { useNavigate } from "react-router";
+import { useAuth } from "../../context/AuthContextValue.js";
+import { useToast } from "../../context/ToastContextValue.js";
+import { ASCIItoInitials } from "../../utils/ASCIItoInitials.js";
+import "../styles/admin-profile.css";
 
-
-const Profile = () => {
-    const { user, logOut } = useAuth();
-    const navigate = useNavigate();
-    const fullName = user?.fullName || "Administrator";
-    const email = user?.email || "No email available";
-    const role = user?.role || "admin";
-    const authProvider = user?.authProvider || "local";
-
-    const initials = fullName
-      .split(" ")
-      .map((name) => name[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase();
-
-    const HandleLogout = async () => {
-        try {
-            await logOut();
-
-            navigate('/login', {replace: true});
-        } catch (error) {
-            console.log('logout failed: ', error);
-        }
-    }
-
-    return (
-      <div className="space-y-6">
-
-        {/* Profile Header */}
-        <section className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-[0_10px_30px_rgba(0,0,0,.035)] md:p-8">
-
-          <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-
-            <div className="flex items-center gap-4">
-
-              <div className="grid size-20 shrink-0 place-items-center rounded-2xl bg-neutral-950 text-xl font-semibold text-white">
-                {initials}
-              </div>
-
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-2xl font-semibold tracking-tight text-neutral-950">
-                    {fullName}
-                  </h1>
-
-                  <span className="rounded-full bg-[#fbecef] px-2.5 py-1 text-xs font-medium text-[#a62236]">
-                    Administrator
-                  </span>
-                </div>
-
-                <p className="mt-1 text-sm text-neutral-500">
-                  {email}
-                </p>
-
-                <p className="mt-2 text-xs text-neutral-400">
-                  Manage your administrator account and security settings.
-                </p>
-              </div>
-
-            </div>
-
-          </div>
-
-        </section>
-
-
-        {/* Account Information */}
-        <section className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-[0_10px_30px_rgba(0,0,0,.035)] md:p-8">
-
-          <div>
-            <h2 className="text-lg font-semibold text-neutral-950">
-              Account information
-            </h2>
-
-            <p className="mt-1 text-sm text-neutral-500">
-              Your current Northstar administrator account details.
-            </p>
-          </div>
-
-
-          <div className="mt-6 grid gap-5 md:grid-cols-2">
-
-            <div>
-              <label className="text-xs font-medium uppercase tracking-wider text-neutral-400">
-                Full name
-              </label>
-
-              <div className="mt-2 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm text-neutral-900">
-                {fullName}
-              </div>
-            </div>
-
-
-            <div>
-              <label className="text-xs font-medium uppercase tracking-wider text-neutral-400">
-                Email address
-              </label>
-
-              <div className="mt-2 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm text-neutral-900">
-                {email}
-              </div>
-            </div>
-
-
-            <div>
-              <label className="text-xs font-medium uppercase tracking-wider text-neutral-400">
-                Account role
-              </label>
-
-              <div className="mt-2 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm capitalize text-neutral-900">
-                {role}
-              </div>
-            </div>
-
-
-            <div>
-              <label className="text-xs font-medium uppercase tracking-wider text-neutral-400">
-                Authentication
-              </label>
-
-              <div className="mt-2 flex items-center justify-between rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3">
-
-                <span className="text-sm capitalize text-neutral-900">
-                  {authProvider}
-                </span>
-
-                <Badge
-                  tone={
-                    authProvider === "google"
-                      ? "accent"
-                      : "neutral"
-                  }
-                >
-                  {authProvider === "google"
-                    ? "Google"
-                    : "Email & Password"}
-                </Badge>
-
-              </div>
-            </div>
-
-          </div>
-
-        </section>
-
-
-        {/* Security */}
-        <section className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-[0_10px_30px_rgba(0,0,0,.035)] md:p-8">
-
-          <h2 className="text-lg font-semibold text-neutral-950">
-            Security
-          </h2>
-
-          <p className="mt-1 text-sm text-neutral-500">
-            Manage authentication and account security.
-          </p>
-
-          <div className="mt-5 flex flex-col gap-4 rounded-xl border border-neutral-200 p-4 sm:flex-row sm:items-center sm:justify-between">
-
-            <div>
-              <p className="text-sm font-medium text-neutral-900">
-                Password
-              </p>
-
-              <p className="mt-1 text-xs text-neutral-400">
-                {authProvider === "google"
-                  ? "This account is secured through Google."
-                  : "Your password is securely stored using encryption."}
-              </p>
-            </div>
-
-            {authProvider === "local" && (
-              <button
-                onClick={() => navigate('/forgot-password')}
-                type="button"
-                className="cursor-pointer rounded-xl border border-neutral-200 px-4 py-2.5 text-sm font-medium text-neutral-800 transition hover:bg-neutral-50"
-              >
-                Change password
-              </button>
-            )}
-
-          </div>
-
-        </section>
-
-        {/* Logout */}
-        <section className="rounded-2xl border border-red-200 bg-white p-6 shadow-[0_10px_30px_rgba(0,0,0,.035)] md:p-8">
-
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-
-            <div>
-              <h2 className="text-lg font-semibold text-neutral-950">
-                Sign out
-              </h2>
-
-              <p className="mt-1 text-sm text-neutral-500">
-                Sign out of your Northstar administrator account on this device.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={HandleLogout}
-              className="cursor-pointer inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-600 transition hover:border-red-300 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-500/20"
-            >
-              <Icon name="logout" size={17} />
-              Logout
-            </button>
-
-          </div>
-
-        </section>
-
+function DetailItem({ icon: Icon, label, value, helper }) {
+  return (
+    <div className="ns-profile-detail">
+      <span className="ns-profile-detail-icon" aria-hidden="true">
+        <Icon size={17} strokeWidth={1.8} />
+      </span>
+      <div className="ns-profile-detail-copy">
+        <span className="ns-profile-detail-label">{label}</span>
+        <strong className="ns-profile-detail-value">{value}</strong>
+        {helper ? <span className="ns-profile-detail-helper">{helper}</span> : null}
       </div>
-    );
+    </div>
+  );
+}
+
+export default function Profile() {
+  const { user, logOut } = useAuth();
+  const { showToast } = useToast();
+  const navigate = useNavigate();
+  const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const fullName = user?.fullName?.trim() || "Administrator";
+  const email = user?.email || "No email available";
+  const role = user?.role || "admin";
+  const authProvider = String(user?.authProvider || "local").toLowerCase();
+  const initials = ASCIItoInitials(fullName) || "NS";
+  const isGoogleAccount = authProvider === "google";
+
+  useEffect(() => {
+    if (!logoutDialogOpen) return undefined;
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape" && !isLoggingOut) {
+        setLogoutDialogOpen(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [logoutDialogOpen, isLoggingOut]);
+
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+
+    setIsLoggingOut(true);
+
+    try {
+      await logOut();
+      showToast("You have been signed out successfully.", "success");
+      navigate("/login", { replace: true });
+    } catch (error) {
+      showToast(
+        error?.message || "Unable to complete sign out. Please try again.",
+        "error",
+        "Sign out failed"
+      );
+      // AuthContext clears the local user and token in its finally block.
+      // Return to login even if the server-side sign-out request fails.
+      navigate("/login", { replace: true });
+    } finally {
+      setIsLoggingOut(false);
+      setLogoutDialogOpen(false);
+    }
   };
 
-export default Profile
+  return (
+    <div className="ns-admin-profile">
+      <motion.div
+        className="ns-profile-intro"
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24, ease: [0.2, 0.7, 0.2, 1] }}
+      >
+        <div>
+          <span className="ns-profile-eyebrow">
+            <CircleUserRound size={13} aria-hidden="true" />
+            ACCOUNT CENTER
+          </span>
+          <h2>Administrator profile</h2>
+          <p>Review your North Star account details and security options.</p>
+        </div>
+        <span className="ns-profile-console-mark">
+          <ShieldCheck size={16} aria-hidden="true" />
+          Admin console
+        </span>
+      </motion.div>
+
+      <motion.section
+        className="ns-profile-hero ns-profile-glass"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3, delay: 0.04 }}
+        aria-label="Administrator identity"
+      >
+        <div className="ns-profile-hero-main">
+          <div className="ns-profile-avatar" aria-hidden="true">
+            <span>{initials}</span>
+            <i />
+          </div>
+          <div className="ns-profile-hero-copy">
+            <div className="ns-profile-name-row">
+              <h3>{fullName}</h3>
+              <span className="ns-profile-role-pill">
+                <BadgeCheck size={13} aria-hidden="true" />
+                Administrator
+              </span>
+            </div>
+            <p className="ns-profile-email">
+              <Mail size={14} aria-hidden="true" />
+              {email}
+            </p>
+            <p className="ns-profile-description">
+              Your administrator identity for managing the North Star store.
+            </p>
+          </div>
+        </div>
+        <div className="ns-profile-hero-side">
+          <span className="ns-profile-side-label">ACCOUNT TYPE</span>
+          <strong>North Star Admin</strong>
+          <span className="ns-profile-side-footnote">Role-based console access</span>
+        </div>
+      </motion.section>
+
+      <div className="ns-profile-content-grid">
+        <motion.section
+          className="ns-profile-card ns-profile-glass"
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, delay: 0.08 }}
+          aria-labelledby="ns-profile-account-title"
+        >
+          <div className="ns-profile-card-heading">
+            <span className="ns-profile-card-icon" aria-hidden="true">
+              <Fingerprint size={18} />
+            </span>
+            <div>
+              <h3 id="ns-profile-account-title">Account information</h3>
+              <p>Your account details currently available to North Star.</p>
+            </div>
+          </div>
+
+          <div className="ns-profile-details-grid">
+            <DetailItem
+              icon={UserRound}
+              label="Full name"
+              value={fullName}
+            />
+            <DetailItem
+              icon={Mail}
+              label="Email address"
+              value={email}
+            />
+            <DetailItem
+              icon={ShieldCheck}
+              label="Account role"
+              value={String(role).replaceAll("_", " ")}
+              helper="Access is controlled by your assigned role."
+            />
+            <DetailItem
+              icon={KeyRound}
+              label="Authentication method"
+              value={isGoogleAccount ? "Google sign-in" : "Email and password"}
+              helper={isGoogleAccount ? "Managed by your Google account." : "Managed through North Star authentication."}
+            />
+          </div>
+        </motion.section>
+
+        <motion.section
+          className="ns-profile-card ns-profile-glass ns-profile-security-card"
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, delay: 0.12 }}
+          aria-labelledby="ns-profile-security-title"
+        >
+          <div className="ns-profile-card-heading">
+            <span className="ns-profile-card-icon" aria-hidden="true">
+              <LockKeyhole size={18} />
+            </span>
+            <div>
+              <h3 id="ns-profile-security-title">Security</h3>
+              <p>Manage how you authenticate to your account.</p>
+            </div>
+          </div>
+
+          <div className="ns-profile-security-callout">
+            <span className="ns-profile-security-symbol" aria-hidden="true">
+              <ShieldCheck size={20} />
+            </span>
+            <div>
+              <strong>{isGoogleAccount ? "Google account protection" : "Password management"}</strong>
+              <p>
+                {isGoogleAccount
+                  ? "Your sign-in credentials are managed by Google. Update them through your Google account settings."
+                  : "Use the password reset flow to update the password associated with this account."}
+              </p>
+            </div>
+          </div>
+
+          {!isGoogleAccount ? (
+            <button
+              type="button"
+              className="ns-profile-secondary-action"
+              onClick={() => navigate("/forgot-password")}
+            >
+              Reset password
+              <ChevronRight size={16} aria-hidden="true" />
+            </button>
+          ) : (
+            <span className="ns-profile-provider-note">External authentication provider</span>
+          )}
+        </motion.section>
+      </div>
+
+      <motion.section
+        className="ns-profile-signout ns-profile-glass"
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, delay: 0.16 }}
+        aria-labelledby="ns-profile-signout-title"
+      >
+        <div className="ns-profile-signout-copy">
+          <span className="ns-profile-signout-icon" aria-hidden="true">
+            <LogOut size={18} />
+          </span>
+          <div>
+            <h3 id="ns-profile-signout-title">Sign out of North Star</h3>
+            <p>End this administrator session on the current device.</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="ns-profile-logout-button"
+          onClick={() => setLogoutDialogOpen(true)}
+        >
+          <LogOut size={16} aria-hidden="true" />
+          Sign out
+        </button>
+      </motion.section>
+
+      <AnimatePresence>
+        {logoutDialogOpen ? (
+          <motion.div
+            className="ns-profile-modal-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget && !isLoggingOut) {
+                setLogoutDialogOpen(false);
+              }
+            }}
+          >
+            <motion.section
+              className="ns-profile-confirm-dialog"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="ns-profile-confirm-title"
+              aria-describedby="ns-profile-confirm-description"
+              initial={{ opacity: 0, y: 12, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.98 }}
+              transition={{ duration: 0.2, ease: [0.2, 0.7, 0.2, 1] }}
+            >
+              <button
+                type="button"
+                className="ns-profile-dialog-close"
+                onClick={() => setLogoutDialogOpen(false)}
+                disabled={isLoggingOut}
+                aria-label="Close sign out confirmation"
+              >
+                <X size={17} />
+              </button>
+              <span className="ns-profile-dialog-icon" aria-hidden="true">
+                <LogOut size={21} />
+              </span>
+              <h3 id="ns-profile-confirm-title">Sign out of your account?</h3>
+              <p id="ns-profile-confirm-description">
+                You'll need to sign in again to access the North Star admin console.
+              </p>
+              <div className="ns-profile-dialog-actions">
+                <button
+                  type="button"
+                  className="ns-profile-dialog-cancel"
+                  onClick={() => setLogoutDialogOpen(false)}
+                  disabled={isLoggingOut}
+                >
+                  Stay signed in
+                </button>
+                <button
+                  type="button"
+                  className="ns-profile-dialog-confirm"
+                  onClick={handleLogout}
+                  disabled={isLoggingOut}
+                >
+                  <LogOut size={15} aria-hidden="true" />
+                  {isLoggingOut ? "Signing out…" : "Sign out"}
+                </button>
+              </div>
+            </motion.section>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </div>
+  );
+}

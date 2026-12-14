@@ -17,8 +17,8 @@ import {
   X,
 } from "lucide-react";
 import { useNavigate } from "react-router";
-import { useToast } from "../../context/ToastContext.jsx";
-import { useAuth } from "../../context/AuthContext.jsx";
+import { useToast } from "../../context/ToastContextValue.js";
+import { useAuth } from "../../context/AuthContextValue.js";
 
 const EMPTY_PRODUCTS = [];
 

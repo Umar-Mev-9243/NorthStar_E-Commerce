@@ -13,8 +13,8 @@ import {
   Truck,
   X,
 } from "lucide-react";
-import { useAuth } from "../../context/AuthContext.jsx";
-import { useToast } from "../../context/ToastContext.jsx";
+import { useAuth } from "../../context/AuthContextValue.js";
+import { useToast } from "../../context/ToastContextValue.js";
 
 const EMPTY_ORDERS = [];
 

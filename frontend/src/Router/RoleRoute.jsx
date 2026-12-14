@@ -1,5 +1,4 @@
-import React from 'react'
-import { useAuth } from '../context/AuthContext'
+import { useAuth } from '../context/AuthContextValue.js'
 import Loader from '../AuthLayout/Loader';
 import { Outlet, Navigate } from 'react-router';
 

@@ -12,8 +12,8 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { useAuth } from "../../context/AuthContext";
-import { useToast } from "../../context/ToastContext";
+import { useAuth } from "../../context/AuthContextValue.js";
+import { useToast } from "../../context/ToastContextValue.js";
 import "../styles/admin-insights.css";
 
 const formatCurrency = (amount) =>
