@@ -1,7 +1,79 @@
-import React, { useEffect, useState } from "react";
-import { SectionHeader, Badge, Icon } from "./AdminDashboard";
-import { useAuth } from "../../context/AuthContext";
-import { useToast } from "../../context/ToastContext";
+import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import {
+  AlertTriangle,
+  ArrowDownToLine,
+  CircleUserRound,
+  Search,
+  ShoppingBag,
+  Trash2,
+  Users,
+  UserRoundCheck,
+  Wallet,
+  X,
+} from "lucide-react";
+import { useAuth } from "../../context/AuthContextValue.js";
+import { useToast } from "../../context/ToastContextValue.js";
+import "../styles/admin-insights.css";
+
+const formatCurrency = (amount) =>
+  `₹${Number(amount || 0).toLocaleString("en-IN", {
+    maximumFractionDigits: 2,
+  })}`;
+
+const formatDate = (date) => {
+  if (!date) return "No orders yet";
+
+  const parsedDate = new Date(date);
+  if (Number.isNaN(parsedDate.getTime())) return "—";
+
+  return parsedDate.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const getInitials = (name = "") =>
+  String(name)
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase() || "NS";
+
+function CustomerMetric({ icon: Icon, label, value, detail, accent = false }) {
+  return (
+    <motion.article
+      className={`ns-insights-metric${accent ? " is-accent" : ""}`}
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.32 }}
+      whileHover={{ y: -3 }}
+    >
+      <div className="ns-insights-metric-top">
+        <span className="ns-insights-metric-label">{label}</span>
+        <span className="ns-insights-metric-icon"><Icon size={17} /></span>
+      </div>
+      <strong className="ns-insights-metric-value">{value}</strong>
+      <span className="ns-insights-metric-detail">{detail}</span>
+    </motion.article>
+  );
+}
+
+function CustomerStatus({ status }) {
+  const normalized = String(status || "inactive").toLowerCase();
+  const isActive = normalized === "active";
+
+  return (
+    <span className={`ns-insights-status ${isActive ? "is-active" : "is-inactive"}`}>
+      <span className="ns-insights-status-dot" />
+      {isActive ? "Active" : status || "Inactive"}
+    </span>
+  );
+}
 
 const Customer = () => {
   const { getAllCustomers, deleteCustomer } = useAuth();
@@ -11,98 +83,99 @@ const Customer = () => {
   const [loading, setLoading] = useState(true);
   const [deletingCustomerId, setDeletingCustomerId] = useState(null);
   const [customerToDelete, setCustomerToDelete] = useState(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
 
   useEffect(() => {
+    let isCurrent = true;
+
     const fetchCustomers = async () => {
       try {
         setLoading(true);
-
         const result = await getAllCustomers();
-
-        // Supports either:
-        // return customersArray
-        // OR return { customers: customersArray }
         const customerData = Array.isArray(result)
           ? result
-          : result?.customers || [];
+          : Array.isArray(result?.customers)
+            ? result.customers
+            : [];
 
-        setCustomers(customerData);
+        if (isCurrent) setCustomers(customerData);
       } catch (error) {
         console.error("Get all customers error:", error);
-
-        showToast(
-          error?.message || "Failed to fetch customers.",
-          "error"
-        );
+        if (isCurrent) {
+          showToast(error?.message || "Failed to fetch customers.", "error");
+        }
       } finally {
-        setLoading(false);
+        if (isCurrent) setLoading(false);
       }
     };
 
     fetchCustomers();
+    return () => {
+      isCurrent = false;
+    };
   }, [getAllCustomers, showToast]);
 
-  const getInitials = (name = "") => {
-    return name
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((word) => word[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase();
-  };
+  const customerStats = useMemo(() => {
+    const activeCount = customers.filter(
+      (customer) => String(customer.status || "inactive").toLowerCase() === "active"
+    ).length;
+    const customersWithOrders = customers.filter(
+      (customer) => Number(customer.orders || 0) > 0
+    ).length;
+    const totalSpend = customers.reduce(
+      (sum, customer) => sum + Number(customer.spent || 0),
+      0
+    );
 
-  const formatDate = (date) => {
-    if (!date) return "No orders";
+    return {
+      total: customers.length,
+      active: activeCount,
+      withOrders: customersWithOrders,
+      totalSpend,
+    };
+  }, [customers]);
 
-    const parsedDate = new Date(date);
+  const filteredCustomers = useMemo(() => {
+    const normalizedQuery = searchQuery.trim().toLowerCase();
 
-    if (Number.isNaN(parsedDate.getTime())) {
-      return "—";
-    }
+    return customers.filter((customer) => {
+      const matchesSearch = !normalizedQuery || [
+        customer.fullName,
+        customer.email,
+        customer._id,
+      ].some((value) => String(value || "").toLowerCase().includes(normalizedQuery));
 
-    return parsedDate.toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
+      const normalizedStatus = String(customer.status || "inactive").toLowerCase();
+      const matchesStatus =
+        statusFilter === "all" ||
+        (statusFilter === "active" && normalizedStatus === "active") ||
+        (statusFilter === "inactive" && normalizedStatus !== "active");
+
+      return matchesSearch && matchesStatus;
     });
-  };
-
-  const formatCurrency = (amount) => {
-    return `₹${Number(amount || 0).toLocaleString("en-IN")}`;
-  };
+  }, [customers, searchQuery, statusFilter]);
 
   const handleDeleteCustomer = async () => {
-    if (!customerToDelete) return;
+    if (!customerToDelete?._id) return;
 
     const customer = customerToDelete;
 
     try {
       setDeletingCustomerId(customer._id);
-
       await deleteCustomer(customer._id);
 
       setCustomers((current) =>
         current.filter((item) => item._id !== customer._id)
       );
-
       setCustomerToDelete(null);
-
-      showToast(
-        "Customer deleted successfully.",
-        "success"
-      );
+      showToast("Customer deleted successfully.", "success");
     } catch (error) {
-      showToast(
-        error?.message || "Failed to delete customer.",
-        "error"
-      );
+      showToast(error?.message || "Failed to delete customer.", "error");
     } finally {
       setDeletingCustomerId(null);
     }
   };
-
 
   const handleExportCSV = () => {
     if (!customers.length) {
@@ -130,246 +203,272 @@ const Customer = () => {
       customer.status || "",
     ]);
 
-    const csvContent = [
-      headers,
-      ...rows,
-    ]
+    const csvContent = [headers, ...rows]
       .map((row) =>
-        row
-          .map((value) => `"${String(value).replace(/"/g, '""')}"`)
-          .join(",")
+        row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(",")
       )
       .join("\n");
 
-    const blob = new Blob([csvContent], {
+    const blob = new Blob(["\uFEFF", csvContent], {
       type: "text/csv;charset=utf-8;",
     });
-
     const url = URL.createObjectURL(blob);
-
     const link = document.createElement("a");
     link.href = url;
-    link.download = `northstar-customers-${new Date()
-      .toISOString()
-      .slice(0, 10)}.csv`;
-
+    link.download = `northstar-customers-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-
     URL.revokeObjectURL(url);
 
     showToast("Customer report exported successfully.", "success");
   };
 
   return (
-    <section className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-[0_10px_30px_rgba(0,0,0,.035)] md:p-6">
-      <SectionHeader
-        title="Customers"
-        description="Customer accounts, activity and lifetime value"
-        action={
-          <button
-            type="button"
-            onClick={handleExportCSV}
-            className="cursor-pointer inline-flex items-center gap-2 rounded-xl bg-neutral-950 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={!customers.length}
-          >
-            <Icon name="download" size={16} />
-            Export CSV
-          </button>
-        }
-      />
+    <MotionConfig reducedMotion="user">
+    <div className="ns-insights ns-customers-page">
+      <header className="ns-insights-heading">
+        <div>
+          <p className="ns-insights-eyebrow"><Users size={13} /> CUSTOMER RELATIONSHIPS</p>
+          <h1>Customers</h1>
+          <p className="ns-insights-description">
+            Understand your customer base, account activity and lifetime value.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="ns-insights-button is-primary"
+          onClick={handleExportCSV}
+          disabled={!customers.length}
+        >
+          <ArrowDownToLine size={16} /> Export CSV
+        </button>
+      </header>
 
-      <div className="mt-5 overflow-hidden rounded-2xl border border-neutral-200">
-        <div className="max-h-[65vh] overflow-auto scrollbar-thin">
-          <table className="w-full min-w-[840px] text-sm">
-            <thead className="sticky top-0 z-10 border-b border-neutral-200 bg-neutral-50">
+      <section className="ns-insights-metrics-grid" aria-label="Customer summary">
+        <CustomerMetric
+          icon={Users}
+          label="Total customers"
+          value={customerStats.total.toLocaleString("en-IN")}
+          detail="Customer records returned by the store"
+          accent
+        />
+        <CustomerMetric
+          icon={UserRoundCheck}
+          label="Active customers"
+          value={customerStats.active.toLocaleString("en-IN")}
+          detail="Accounts marked active"
+        />
+        <CustomerMetric
+          icon={ShoppingBag}
+          label="Customers with orders"
+          value={customerStats.withOrders.toLocaleString("en-IN")}
+          detail="Customers with at least one recorded order"
+        />
+        <CustomerMetric
+          icon={Wallet}
+          label="Customer spend"
+          value={formatCurrency(customerStats.totalSpend)}
+          detail="Sum of the customer spend values provided"
+        />
+      </section>
+
+      <section className="ns-insights-panel">
+        <div className="ns-insights-panel-heading">
+          <div>
+            <h2>Customer directory</h2>
+            <p>Search and review customer account activity.</p>
+          </div>
+          <span className="ns-insights-count">
+            {filteredCustomers.length.toLocaleString("en-IN")} of {customers.length.toLocaleString("en-IN")} customers
+          </span>
+        </div>
+
+        <div className="ns-insights-toolbar">
+          <label className="ns-insights-search">
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search name, email or customer ID"
+              aria-label="Search customers"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="ns-insights-clear"
+                onClick={() => setSearchQuery("")}
+                aria-label="Clear customer search"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </label>
+
+          <label className="ns-insights-select-wrap">
+            <span className="sr-only">Filter customers by status</span>
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive / other</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="ns-insights-table-wrap">
+          <table className="ns-insights-table ns-customer-table">
+            <thead>
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Customer
-                </th>
-
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Orders
-                </th>
-
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Total Spend
-                </th>
-
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Last Order
-                </th>
-
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Status
-                </th>
-
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Action
-                </th>
+                <th>Customer</th>
+                <th>Orders</th>
+                <th>Total spend</th>
+                <th>Last order</th>
+                <th>Status</th>
+                <th className="is-right">Action</th>
               </tr>
             </thead>
-
-            <tbody className="divide-y divide-neutral-100">
+            <tbody>
               {loading ? (
                 <tr>
-                  <td
-                    colSpan="6"
-                    className="px-4 py-12 text-center text-sm text-neutral-400"
-                  >
-                    Loading customers...
+                  <td colSpan="6">
+                    <div className="ns-insights-loading">
+                      <span className="ns-insights-spinner" /> Loading customers…
+                    </div>
                   </td>
                 </tr>
-              ) : customers.length > 0 ? (
-                customers.map((customer) => {
-                  const status =
-                    String(customer.status || "inactive").toLowerCase();
-
-                  return (
-                    <tr
-                      key={customer._id}
-                      className="transition hover:bg-neutral-50"
-                    >
-                      {/* Customer */}
-                      <td className="px-4 py-4">
-                        <div className="flex min-w-0 items-center gap-3">
-                          <div className="grid size-9 shrink-0 place-items-center rounded-full bg-neutral-900 text-xs font-semibold text-white">
-                            {getInitials(customer.fullName)}
-                          </div>
-
-                          <div className="min-w-0">
-                            <p className="truncate font-medium text-neutral-900">
-                              {customer.fullName || "Unknown customer"}
-                            </p>
-
-                            <p className="truncate text-xs text-neutral-400">
-                              {customer.email || "No email"}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Orders */}
-                      <td className="px-4 py-4 text-neutral-700">
-                        {Number(customer.orders || 0)}
-                      </td>
-
-                      {/* Total Spend */}
-                      <td className="px-4 py-4 font-semibold text-neutral-900">
-                        {formatCurrency(customer.spent)}
-                      </td>
-
-                      {/* Last Order */}
-                      <td className="px-4 py-4 text-neutral-500">
-                        {formatDate(customer.last)}
-                      </td>
-
-                      {/* Status */}
-                      <td className="px-4 py-4">
-                        {status === "active" ? (
-                          <Badge tone="success">Active</Badge>
-                        ) : (
-                          <Badge tone="warning">
-                            {customer.status || "Inactive"}
-                          </Badge>
-                        )}
-                      </td>
-
-                      {/* Action */}
-                      <td className="px-4 py-4 text-right">
+              ) : filteredCustomers.length > 0 ? (
+                filteredCustomers.map((customer, index) => (
+                  <motion.tr
+                    key={customer._id || customer.email || `${customer.fullName}-${index}`}
+                    initial={{ opacity: 0, y: 5 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.2, delay: Math.min(index * 0.018, 0.18) }}
+                  >
+                    <td>
+                      <div className="ns-insights-customer-identity">
+                        <span className="ns-insights-avatar">{getInitials(customer.fullName)}</span>
+                        <span className="ns-insights-customer-copy">
+                          <strong>{customer.fullName || "Unknown customer"}</strong>
+                          <small>{customer.email || "No email provided"}</small>
+                        </span>
+                      </div>
+                    </td>
+                    <td><span className="ns-insights-number">{Number(customer.orders || 0).toLocaleString("en-IN")}</span></td>
+                    <td><span className="ns-insights-primary-value">{formatCurrency(customer.spent)}</span></td>
+                    <td>{formatDate(customer.last)}</td>
+                    <td><CustomerStatus status={customer.status} /></td>
+                    <td>
+                      <div className="ns-insights-row-actions">
                         <button
                           type="button"
+                          className="ns-insights-icon-action is-danger"
                           onClick={() => setCustomerToDelete(customer)}
-                          className="cursor-pointer rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 transition hover:bg-red-50"
+                          aria-label={`Delete ${customer.fullName || "customer"}`}
+                          title="Delete customer"
                         >
-                          Delete
+                          <Trash2 size={15} />
                         </button>
-                      </td>
-                    </tr>
-                  );
-                })
+                      </div>
+                    </td>
+                  </motion.tr>
+                ))
               ) : (
                 <tr>
-                  <td
-                    colSpan="6"
-                    className="px-4 py-12 text-center text-sm text-neutral-400"
-                  >
-                    No customers found.
+                  <td colSpan="6">
+                    <div className="ns-insights-empty">
+                      <span className="ns-insights-empty-icon"><CircleUserRound size={21} /></span>
+                      <strong>{customers.length ? "No matching customers" : "No customers yet"}</strong>
+                      <p>
+                        {customers.length
+                          ? "Try another search term or status filter."
+                          : "Customer accounts will appear here when they are available."}
+                      </p>
+                      {customers.length > 0 && (searchQuery || statusFilter !== "all") && (
+                        <button
+                          type="button"
+                          className="ns-insights-button is-secondary"
+                          onClick={() => {
+                            setSearchQuery("");
+                            setStatusFilter("all");
+                          }}
+                        >
+                          Clear filters
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
 
-      {customerToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 backdrop-blur-sm">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-customer-title"
-            className="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl"
+      <AnimatePresence>
+        {customerToDelete && (
+          <motion.div
+            className="ns-insights-modal-backdrop"
+            role="presentation"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget && !deletingCustomerId) {
+                setCustomerToDelete(null);
+              }
+            }}
           >
-            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-red-600">
-              <svg
-                viewBox="0 0 24 24"
-                className="h-5 w-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path d="M12 9v4" strokeLinecap="round" />
-                <path d="M12 17h.01" strokeLinecap="round" />
-                <path
-                  d="M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-
-            <h2
-              id="delete-customer-title"
-              className="text-lg font-semibold text-neutral-900"
+            <motion.section
+              className="ns-insights-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="ns-delete-customer-title"
+              initial={{ opacity: 0, y: 14, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.98 }}
+              transition={{ duration: 0.2 }}
             >
-              Delete customer?
-            </h2>
-
-            <p className="mt-2 text-sm leading-6 text-neutral-500">
-              Are you sure you want to delete{" "}
-              <span className="font-semibold text-neutral-800">
-                "{customerToDelete.fullName}"
-              </span>
-              ? Their account will be disabled, while existing order
-              and payment history will be preserved.
-            </p>
-
-            <div className="mt-6 flex justify-end gap-3">
               <button
                 type="button"
+                className="ns-insights-modal-close"
                 onClick={() => setCustomerToDelete(null)}
-                disabled={deletingCustomerId === customerToDelete._id}
-                className="cursor-pointer rounded-xl border border-neutral-200 px-4 py-2.5 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50 disabled:opacity-50"
+                disabled={Boolean(deletingCustomerId)}
+                aria-label="Close confirmation"
               >
-                Cancel
+                <X size={17} />
               </button>
-
-              <button
-                type="button"
-                onClick={handleDeleteCustomer}
-                disabled={deletingCustomerId === customerToDelete._id}
-                className="cursor-pointer rounded-xl bg-red-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {deletingCustomerId === customerToDelete._id
-                  ? "Deleting..."
-                  : "Delete customer"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </section>
+              <div className="ns-insights-modal-icon is-danger"><AlertTriangle size={21} /></div>
+              <p className="ns-insights-eyebrow">ACCOUNT ACTION</p>
+              <h2 id="ns-delete-customer-title">Delete customer?</h2>
+              <p className="ns-insights-modal-copy">
+                Are you sure you want to delete <strong>{customerToDelete.fullName || "this customer"}</strong>? Their account will be disabled, while existing order and payment history will be preserved.
+              </p>
+              <div className="ns-insights-modal-actions">
+                <button
+                  type="button"
+                  className="ns-insights-button is-secondary"
+                  onClick={() => setCustomerToDelete(null)}
+                  disabled={Boolean(deletingCustomerId)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="ns-insights-button is-danger"
+                  onClick={handleDeleteCustomer}
+                  disabled={Boolean(deletingCustomerId)}
+                >
+                  <Trash2 size={15} />
+                  {deletingCustomerId ? "Deleting…" : "Delete customer"}
+                </button>
+              </div>
+            </motion.section>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+    </MotionConfig>
   );
 };
 

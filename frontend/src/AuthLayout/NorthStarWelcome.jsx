@@ -18,16 +18,13 @@ export default function NorthstarWelcome({ onOpen, onOpenStart, }) {
     const pointer = useRef({ x: 0, y: 0 });
     const exitTimer = useRef(null);
 
-    const [progress, setProgress] = useState(0);
+    const [progress, setProgress] = useState(() => (prefersReducedMotion() ? 100 : 0));
     const [leaving, setLeaving] = useState(false);
     const ready = progress >= 100;
 
     /* ---------- boot sequence ---------- */
     useEffect(() => {
-        if (prefersReducedMotion()) {
-            setProgress(100);
-            return;
-        }
+        if (prefersReducedMotion()) return;
         let value = 0;
         const id = setInterval(() => {
             // ease out: fast start, graceful finish

@@ -1,8 +1,7 @@
-import { useState } from "react";
-import { useAuth } from "../../../context/AuthContext";
+import { useEffect, useState } from "react";
+import { useAuth } from "../../../context/AuthContextValue.js";
 import { Money } from "../components/CustomerUI";
-import { useEffect } from "react";
-import { useToast } from "../../../context/ToastContext";
+import { useToast } from "../../../context/ToastContextValue.js";
 
 export default function Orders({ onNavigate }) {
   const [orders, setOrders] = useState([]);
@@ -11,20 +10,24 @@ export default function Orders({ onNavigate }) {
   const { showToast } = useToast();
 
   useEffect(() => {
-    (async () => {
+    let isCurrent = true;
+
+    const loadOrders = async () => {
       try {
-        const Allorders = await getAllOrders();
-        console.log(Allorders);
-        setOrders(Allorders.orders);
-
+        const result = await getAllOrders();
+        if (isCurrent) setOrders(Array.isArray(result?.orders) ? result.orders : []);
       } catch (error) {
-        console.error(error?.response?.data?.message || "cannot fetch orders");
-
-        showToast(error?.response?.data?.message || "cannot fetch orders", "error");
-
+        if (isCurrent) {
+          showToast(error?.response?.data?.message || error?.message || "Cannot fetch orders.", "error");
+        }
       }
-    })()
-  }, [])
+    };
+
+    loadOrders();
+    return () => {
+      isCurrent = false;
+    };
+  }, [getAllOrders, showToast]);
 
   const handleDeleteOrder = async (orderId) => {
     try {

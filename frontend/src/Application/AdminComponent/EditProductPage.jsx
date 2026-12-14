@@ -1,16 +1,37 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
-import MediaDropzone from "./AddProductPage/components/MediaDropzone.jsx";
-import TagInput from "./AddProductPage/components/TagInput.jsx";
+import { motion } from "motion/react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  CircleDollarSign,
+  ClipboardList,
+  ImagePlus,
+  LoaderCircle,
+  PackageCheck,
+  Save,
+  ShieldCheck,
+  Sparkles,
+  Truck,
+} from "lucide-react";
+
+import AdminLayout from "./layout/AdminLayout.jsx";
+import MediaDropzone from "./AddProductPage/add-product-components/ProductMediaDropzone.jsx";
+import TagInput from "./AddProductPage/add-product-components/ProductTagInput.jsx";
 import {
   NumberInput,
   SelectInput,
   TextArea,
   TextInput,
-} from "./AddProductPage/components/FormField.jsx";
-import { SidebarCard, Toggle } from "./AddProductPage/components/SidebarCard.jsx";
-import { useAuth } from "../../context/AuthContext.jsx";
-import { useToast } from "../../context/ToastContext.jsx";
+} from "./AddProductPage/add-product-components/ProductFormField.jsx";
+import {
+  SidebarCard,
+  Toggle,
+} from "./AddProductPage/add-product-components/ProductSidebarCard.jsx";
+import { useAuth } from "../../context/AuthContextValue.js";
+import { useToast } from "../../context/ToastContextValue.js";
+import "../styles/admin-product-form.css";
+import "../styles/admin-edit-product.css";
 
 const CATEGORY_OPTIONS = [
   { value: "electronics", label: "Electronics" },
@@ -28,605 +49,673 @@ const BRAND_OPTIONS = [
   { value: "orbit", label: "Orbit" },
 ];
 
-function ChevronDownIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-    >
-      <path
-        d="m6 9 6 6 6-6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
+const EDIT_PRODUCT_CACHE_PREFIX = "northstar:edit-product:";
+
+const EMPTY_FORM = {
+  name: "",
+  sku: "",
+  barcode: "",
+  description: "",
+  price: "",
+  compareAtPrice: "",
+  cost: "",
+  stockQuantity: "",
+  lowStockThreshold: "5",
+  status: "active",
+  category: "",
+  brand: "",
+  featured: false,
+};
+
+function toInputValue(value) {
+  return value === null || value === undefined ? "" : String(value);
 }
 
-function SaveIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className="h-4 w-4"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-    >
-      <path d="M5 4h11l3 3v13H5z" strokeLinejoin="round" />
-      <path d="M8 4v6h7V4M8 20v-6h8v6" strokeLinejoin="round" />
-    </svg>
-  );
+function getProductForm(product) {
+  if (!product) return EMPTY_FORM;
+
+  return {
+    name: product.name || "",
+    sku: product.sku || "",
+    barcode: product.barcode || "",
+    description: product.description || "",
+    price: toInputValue(product.price),
+    compareAtPrice: toInputValue(product.discountPrice ?? product.compareAtPrice),
+    cost: toInputValue(product.cost),
+    stockQuantity: toInputValue(product.stock ?? product.stockQuantity),
+    lowStockThreshold: toInputValue(product.lowStockThreshold ?? 5),
+    status: product.status === "draft" ? "draft" : "active",
+    category: product.category || "",
+    brand: product.brand || "",
+    featured: product.featured === true || product.featured === "true" || product.featured === 1,
+  };
 }
 
-function SectionCard({ title, description, children }) {
-  return (
-    <section className="rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-900/[0.02]">
-      <div className="border-b border-slate-100 px-5 py-4 sm:px-6">
-        <h2 className="text-sm font-bold text-slate-900">{title}</h2>
+function getProductTags(value) {
+  if (Array.isArray(value)) return value.filter((tag) => typeof tag === "string");
+  if (typeof value === "string" && value.trim()) {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed.filter((tag) => typeof tag === "string") : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
 
-        {description && (
-          <p className="mt-1 text-xs leading-5 text-slate-500">
-            {description}
-          </p>
-        )}
+function readCachedProduct(productId) {
+  try {
+    const raw = sessionStorage.getItem(`${EDIT_PRODUCT_CACHE_PREFIX}${productId}`);
+    if (!raw) return null;
+    const cached = JSON.parse(raw);
+    return cached && String(cached._id) === String(productId) ? cached : null;
+  } catch {
+    return null;
+  }
+}
+
+function cacheProduct(productId, product) {
+  try {
+    sessionStorage.setItem(`${EDIT_PRODUCT_CACHE_PREFIX}${productId}`, JSON.stringify(product));
+  } catch {
+    // Editing remains available when session storage is disabled or full.
+  }
+}
+
+function clearCachedProduct(productId) {
+  try {
+    sessionStorage.removeItem(`${EDIT_PRODUCT_CACHE_PREFIX}${productId}`);
+  } catch {
+    // Navigation and saving should not fail because cache cleanup failed.
+  }
+}
+
+function SectionHeading({ icon: Icon, title, description, step }) {
+  return (
+    <div className="ns-product-section-heading">
+      <span className="ns-product-section-icon" aria-hidden="true">
+        <Icon size={17} strokeWidth={1.8} />
+      </span>
+      <div className="ns-product-section-copy">
+        <div className="ns-product-section-title-row">
+          <h3>{title}</h3>
+          {step && <span className="ns-product-section-step">{step}</span>}
+        </div>
+        {description && <p>{description}</p>}
       </div>
-
-      <div className="space-y-5 p-5 sm:p-6">{children}</div>
-    </section>
+    </div>
   );
+}
+
+function ProductSection({ icon, title, description, step, children }) {
+  return (
+    <motion.section
+      className="ns-product-panel"
+      initial={{ opacity: 0, y: 9 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2, ease: [0.2, 0.7, 0.2, 1] }}
+    >
+      <div className="ns-product-panel-heading">
+        <SectionHeading icon={icon} title={title} description={description} step={step} />
+      </div>
+      <div className="ns-product-panel-body">{children}</div>
+    </motion.section>
+  );
+}
+
+function formatCurrency(value) {
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return "₹0.00";
+  return amount.toLocaleString("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 }
 
 export default function EditProduct() {
   const navigate = useNavigate();
   const location = useLocation();
   const { id } = useParams();
-
-  const { UpdateProduct } = useAuth();
+  const { user, getAllProducts, UpdateProduct } = useAuth();
   const { showToast } = useToast();
 
-  // Product sent from Products page
-  const product = location.state?.product;
-
-  const [form, setForm] = useState({
-    name: "",
-    sku: "",
-    description: "",
-    price: "",
-    compareAtPrice: "",
-    cost: "",
-    stockQuantity: "",
-    lowStockThreshold: "5",
-    status: "active",
-    category: "",
-    brand: "",
-    featured: false,
+  const [seedProduct] = useState(() => {
+    const routeProduct = location.state?.product;
+    if (routeProduct && String(routeProduct._id) === String(id)) return routeProduct;
+    return readCachedProduct(id);
   });
+  const getAllProductsRef = useRef(getAllProducts);
 
-  const [tags, setTags] = useState([]);
+  const [product, setProduct] = useState(seedProduct);
+  const [form, setForm] = useState(() => getProductForm(seedProduct));
+  const [tags, setTags] = useState(() => getProductTags(seedProduct?.tags));
   const [image, setImage] = useState(null);
   const [errors, setErrors] = useState({});
+  const [isLoading, setIsLoading] = useState(!seedProduct);
+  const [loadError, setLoadError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [query, setQuery] = useState("");
+  const [hasChanges, setHasChanges] = useState(false);
+  const hasChangesRef = useRef(false);
 
-  // Load clicked product into form
+  const navigateToAdminSection = useCallback((section) => {
+    if (hasChangesRef.current) {
+      const shouldLeave = window.confirm("You have unsaved product changes. Leave this page and discard them?");
+      if (!shouldLeave) return;
+    }
+    navigate("/admin", { state: { activeSection: section } });
+  }, [navigate]);
+
+  const applyProduct = useCallback((nextProduct) => {
+    setProduct(nextProduct);
+    setForm(getProductForm(nextProduct));
+    setTags(getProductTags(nextProduct?.tags));
+    setImage(null);
+    setErrors({});
+    hasChangesRef.current = false;
+    setHasChanges(false);
+  }, []);
+
   useEffect(() => {
-    if (!product) return;
+    getAllProductsRef.current = getAllProducts;
+  }, [getAllProducts]);
 
-    setForm({
-      name: product.name || "",
-      sku: product.sku || "",
-      description: product.description || "",
-      price: product.price ?? "",
-      compareAtPrice: product.discountPrice ?? "",
-      cost: product.cost ?? "",
-      stockQuantity: product.stock ?? "",
-      lowStockThreshold: product.lowStockThreshold ?? 5,
-      status: product.status || "active",
-      category: product.category || "",
-      brand: product.brand || "",
-      featured: Boolean(product.featured),
-    });
+  useEffect(() => {
+    let isCurrent = true;
+    if (seedProduct && String(seedProduct._id) === String(id)) {
+      cacheProduct(id, seedProduct);
+    }
 
-    setTags(Array.isArray(product.tags) ? product.tags : []);
-  }, [product]);
+    const loadProduct = async () => {
+      try {
+        const products = await getAllProductsRef.current();
+        if (!isCurrent) return;
 
-  const isDraft = form.status === "draft";
+        const found = Array.isArray(products)
+          ? products.find((item) => String(item?._id) === String(id))
+          : null;
 
-  const currencyPreview = useMemo(() => {
-    if (!form.price) return "₹0.00";
+        if (!found) {
+          if (!seedProduct || String(seedProduct._id) !== String(id)) {
+            setProduct(null);
+            setLoadError("We couldn't find this product in the products returned by your store.");
+          }
+          return;
+        }
 
-    const amount = Number(form.price);
+        cacheProduct(id, found);
+        if (!hasChangesRef.current) applyProduct(found);
+      } catch (error) {
+        if (!isCurrent) return;
+        if (!seedProduct || String(seedProduct._id) !== String(id)) {
+          setProduct(null);
+          setLoadError(error?.message || "Unable to load this product. Please try again.");
+        }
+      } finally {
+        if (isCurrent && (!seedProduct || String(seedProduct._id) !== String(id))) {
+          setIsLoading(false);
+        }
+      }
+    };
 
-    return Number.isFinite(amount)
-      ? `₹${amount.toFixed(2)}`
-      : "₹0.00";
-  }, [form.price]);
+    loadProduct();
 
-  const updateField = (key, value) => {
-    setForm((current) => ({
-      ...current,
-      [key]: value,
-    }));
+    return () => {
+      isCurrent = false;
+    };
+  }, [id, applyProduct, seedProduct]);
 
-    setErrors((current) => ({
-      ...current,
-      [key]: "",
-    }));
-  };
+  useEffect(() => {
+    const handleBeforeUnload = (event) => {
+      if (!hasChangesRef.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, []);
+
+  const updateField = useCallback((key, value) => {
+    hasChangesRef.current = true;
+    setHasChanges(true);
+    setForm((current) => ({ ...current, [key]: value }));
+    setErrors((current) => ({ ...current, [key]: "" }));
+  }, []);
+
+  const handleTagsChange = useCallback((nextTags) => {
+    hasChangesRef.current = true;
+    setHasChanges(true);
+    setTags(nextTags);
+  }, []);
+
+  const handleImageChange = useCallback((nextImage) => {
+    hasChangesRef.current = true;
+    setHasChanges(true);
+    setImage(nextImage);
+  }, []);
 
   const validate = () => {
     const nextErrors = {};
+    const price = Number(form.price);
+    const compareAtPrice = form.compareAtPrice === "" ? null : Number(form.compareAtPrice);
+    const cost = form.cost === "" ? null : Number(form.cost);
+    const stock = form.stockQuantity === "" ? null : Number(form.stockQuantity);
+    const threshold = form.lowStockThreshold === "" ? null : Number(form.lowStockThreshold);
 
-    if (!form.name.trim()) {
-      nextErrors.name = "Product name is required.";
+    if (!form.name.trim()) nextErrors.name = "Product name is required.";
+    if (!form.sku.trim()) nextErrors.sku = "SKU is required.";
+    if (form.price === "" || !Number.isFinite(price) || price < 0) {
+      nextErrors.price = "Enter a valid price greater than or equal to zero.";
     }
-
-    if (!form.sku.trim()) {
-      nextErrors.sku = "SKU is required.";
+    if (compareAtPrice !== null && (!Number.isFinite(compareAtPrice) || compareAtPrice < 0)) {
+      nextErrors.compareAtPrice = "Enter a valid compare-at price.";
     }
-
-    if (!form.price || Number(form.price) < 0) {
-      nextErrors.price = "Enter a valid price.";
+    if (cost !== null && (!Number.isFinite(cost) || cost < 0)) {
+      nextErrors.cost = "Enter a valid item cost.";
     }
+    if (!form.category) nextErrors.category = "Select a category.";
 
-    if (!form.category) {
-      nextErrors.category = "Select a category.";
-    }
-
-    if (!isDraft && form.stockQuantity === "") {
+    if (form.status !== "draft" && stock === null) {
       nextErrors.stockQuantity = "Enter the available stock.";
+    } else if (stock !== null && (!Number.isInteger(stock) || stock < 0)) {
+      nextErrors.stockQuantity = "Stock must be a whole number of zero or more.";
+    }
+
+    if (threshold !== null && (!Number.isInteger(threshold) || threshold < 0)) {
+      nextErrors.lowStockThreshold = "Use a whole number of zero or more.";
     }
 
     setErrors(nextErrors);
-
     return Object.keys(nextErrors).length === 0;
   };
 
   const buildPayload = () => {
-    const formData = new FormData();
+    const payload = new FormData();
+    const fields = {
+      ...form,
+      featured: String(Boolean(form.featured)),
+    };
 
-    Object.entries(form).forEach(([key, value]) => {
-      formData.append(key, value);
+    Object.entries(fields).forEach(([key, value]) => {
+      payload.append(key, value ?? "");
     });
+    payload.append("tags", JSON.stringify(tags));
 
-    formData.append("tags", JSON.stringify(tags));
+    // Omitting image keeps the current remote image; only a newly selected file is uploaded.
+    if (image) payload.append("image", image);
 
-    // Only send a new image when user selected one
-    if (image) {
-      formData.append("image", image);
-    }
-
-    return formData;
+    return payload;
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (isSubmitting || !product) return;
 
-    if (!validate()) return;
+    if (!validate()) {
+      showToast("Please review the highlighted product fields.", "error");
+      return;
+    }
 
+    if (!hasChanges && !image) {
+      showToast("There are no changes to save.", "info");
+      return;
+    }
+
+    setIsSubmitting(true);
     try {
-      setIsSubmitting(true);
-
-      const payload = buildPayload();
-
-      await UpdateProduct(id, payload);
-
-      showToast(
-        "Product updated successfully.",
-        "success"
-      );
-
-      navigate("/dashboard", {
-        state: {
-          activeSection: "products",
-        },
-      });
+      const response = await UpdateProduct(id, buildPayload());
+      showToast(response?.message || "Product updated successfully.", "success");
+      clearCachedProduct(id);
+      hasChangesRef.current = false;
+      setHasChanges(false);
+      navigateToAdminSection("products");
     } catch (error) {
-      console.error("Update product error:", error);
-
-      showToast(
-        error?.message || "Failed to update product.",
-        "error"
-      );
+      showToast(error?.message || "Failed to update product. Please try again.", "error");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const onCancel = () => {
-    navigate("/dashboard", {
-      state: {
-        activeSection: "products",
-      },
-    });
+  const handleCancel = () => {
+    navigateToAdminSection("products");
   };
 
-  // User reached page directly without clicking Edit
-  if (!product) {
-    return (
-      <div className="grid min-h-screen place-items-center bg-[#f7f7f8]">
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-          <h2 className="text-lg font-bold text-slate-900">
-            Product not found
-          </h2>
-
-          <p className="mt-2 text-sm text-slate-500">
-            Open the product from the Products section to edit it.
-          </p>
-
-          <button
-            onClick={onCancel}
-            className="mt-5 rounded-xl bg-neutral-950 px-4 py-2.5 text-sm font-semibold text-white"
-          >
-            Back to products
-          </button>
-        </div>
-      </div>
-    );
-  }
+  const currencyPreview = useMemo(() => formatCurrency(form.price), [form.price]);
+  const stockPreview = form.stockQuantity === ""
+    ? "Stock not set"
+    : `${Number(form.stockQuantity).toLocaleString("en-IN")} in stock`;
+  const imageUrl = product?.imageUrl || "";
+  const shouldShowLoading = isLoading || (product && String(product._id) !== String(id) && !loadError);
+  const statusLabel = form.status === "draft" ? "Draft" : "Active";
+  const categoryLabel = CATEGORY_OPTIONS.find((item) => item.value === form.category)?.label || form.category || "Category not selected";
+  const brandLabel = BRAND_OPTIONS.find((item) => item.value === form.brand)?.label || form.brand || "Brand not selected";
 
   return (
-    <div className="min-h-screen bg-[#f7f7f8] text-slate-900">
-      <form onSubmit={handleSubmit}>
-        {/* HEADER */}
-        <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur">
-          <div className="mx-auto flex max-w-[1480px] items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-            <div>
-              <h1 className="text-lg font-bold tracking-tight text-slate-950 sm:text-xl">
-                Edit product
-              </h1>
-
-              <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
-                Update product information, inventory and visibility.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onCancel}
-                className="cursor-pointer rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100"
-              >
-                Cancel
-              </button>
-
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="cursor-pointer inline-flex items-center gap-2 rounded-xl bg-[#D32F45] px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-[#D32F45]/20 transition hover:bg-[#bd283d] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <SaveIcon />
-                {isSubmitting ? "Saving..." : "Save changes"}
-              </button>
-            </div>
+    <AdminLayout
+      user={user}
+      activeKey="products"
+      pageTitle="Edit product"
+      query={query}
+      onQueryChange={setQuery}
+      onNavigate={navigateToAdminSection}
+    >
+      <div className="ns-add-product ns-edit-product">
+        {shouldShowLoading ? (
+          <div className="ns-edit-state-card" role="status" aria-live="polite">
+            <LoaderCircle className="ns-edit-state-spinner" size={25} />
+            <strong>Loading product details</strong>
+            <p>Retrieving the latest product information from your store.</p>
           </div>
-        </header>
-
-        <main className="mx-auto max-w-[1480px] px-4 py-6 pb-28 sm:px-6 lg:px-8 lg:py-8">
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_360px]">
-
-            {/* LEFT */}
-            <div className="space-y-6">
-
-              <SectionCard
-                title="Product information"
-                description="Update the core details of this product."
-              >
-                <TextInput
-                  id="product-name"
-                  label="Product name"
-                  required
-                  value={form.name}
-                  onChange={(event) =>
-                    updateField("name", event.target.value)
-                  }
-                  error={errors.name}
-                />
-
-                <TextInput
-                  id="sku"
-                  label="SKU"
-                  required
-                  value={form.sku}
-                  onChange={(event) =>
-                    updateField(
-                      "sku",
-                      event.target.value.toUpperCase()
-                    )
-                  }
-                  error={errors.sku}
-                />
-
-                <TextArea
-                  id="description"
-                  label="Description"
-                  value={form.description}
-                  onChange={(event) =>
-                    updateField(
-                      "description",
-                      event.target.value
-                    )
-                  }
-                />
-              </SectionCard>
-
-              {/* CURRENT IMAGE */}
-              <SectionCard
-                title="Product media"
-                description="Keep the current image or upload a new one."
-              >
-                {product.imageUrl && (
-                  <div>
-                    <p className="mb-2 text-sm font-semibold text-slate-800">
-                      Current image
-                    </p>
-
-                    <img
-                      src={product.imageUrl}
-                      alt={product.name}
-                      className="h-48 w-48 rounded-2xl border border-slate-200 object-cover"
-                    />
-                  </div>
-                )}
-
-                <MediaDropzone
-                  className="cursor-pointer"
-                  value={image}
-                  onChange={setImage}
-                />
-              </SectionCard>
-
-              {/* PRICING */}
-              <SectionCard
-                title="Pricing"
-                description="Update selling price and costs."
-              >
-                <div className="grid gap-5 md:grid-cols-3">
-                  <NumberInput
-                    id="price"
-                    label="Price"
-                    required
-                    prefix="₹"
-                    value={form.price}
-                    onChange={(event) =>
-                      updateField("price", event.target.value)
-                    }
-                    error={errors.price}
-                  />
-
-                  <NumberInput
-                    id="compare-price"
-                    label="Compare-at price"
-                    prefix="₹"
-                    value={form.compareAtPrice}
-                    onChange={(event) =>
-                      updateField(
-                        "compareAtPrice",
-                        event.target.value
-                      )
-                    }
-                  />
-
-                  <NumberInput
-                    id="cost"
-                    label="Cost per item"
-                    prefix="₹"
-                    value={form.cost}
-                    onChange={(event) =>
-                      updateField("cost", event.target.value)
-                    }
-                  />
-                </div>
-
-                <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-4 py-3">
-                  <p className="text-xs font-semibold text-slate-500">
-                    Customer-facing price
-                  </p>
-
-                  <p className="mt-1 text-lg font-bold text-slate-900">
-                    {currencyPreview}
-                  </p>
-                </div>
-              </SectionCard>
-
-              {/* INVENTORY */}
-              <SectionCard
-                title="Inventory"
-                description="Update available quantity and low-stock threshold."
-              >
-                <div className="grid gap-5 md:grid-cols-2">
-                  <NumberInput
-                    id="stock-quantity"
-                    label="Stock quantity"
-                    required={!isDraft}
-                    value={form.stockQuantity}
-                    onChange={(event) =>
-                      updateField(
-                        "stockQuantity",
-                        event.target.value
-                      )
-                    }
-                    error={errors.stockQuantity}
-                  />
-
-                  <NumberInput
-                    id="low-stock-threshold"
-                    label="Low-stock threshold"
-                    value={form.lowStockThreshold}
-                    onChange={(event) =>
-                      updateField(
-                        "lowStockThreshold",
-                        event.target.value
-                      )
-                    }
-                  />
-                </div>
-              </SectionCard>
+        ) : loadError || !product ? (
+          <div className="ns-edit-state-card" role="alert">
+            <PackageCheck size={28} />
+            <strong>Product unavailable</strong>
+            <p>{loadError || "This product could not be found."}</p>
+            <button
+              type="button"
+              className="ns-product-button ns-product-button--primary"
+              onClick={() => navigateToAdminSection("products")}
+            >
+              <ArrowLeft size={15} /> Back to products
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="ns-product-page-heading">
+              <div className="ns-product-page-heading-copy">
+                <button className="ns-product-back-link" type="button" onClick={handleCancel}>
+                  <ArrowLeft size={14} />
+                  Back to products
+                </button>
+                <span className="ns-product-eyebrow"><PackageCheck size={13} /> PRODUCT CATALOG / EDIT ITEM</span>
+                <h2>Edit product</h2>
+                <p>Update product details, media, pricing and inventory for your North Star store.</p>
+              </div>
+              <div className="ns-product-heading-status">
+                <span className={`ns-product-status-dot ${form.status === "active" ? "is-active" : "is-draft"}`} />
+                {statusLabel} listing
+              </div>
             </div>
 
-            {/* RIGHT */}
-            <aside className="space-y-6">
-
-              {/* STATUS */}
-              <SidebarCard
-                title="Status"
-                description="Control whether customers can see this product."
-              >
-                <div className="relative">
-                  <select
-                    value={form.status}
-                    onChange={(event) =>
-                      updateField(
-                        "status",
-                        event.target.value
-                      )
-                    }
-                    className="w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white px-3.5 py-3 pr-10 text-sm font-semibold text-slate-800 outline-none transition focus:border-[#D32F45] focus:ring-4 focus:ring-[#D32F45]/10"
+            <form className="ns-product-form" onSubmit={handleSubmit} noValidate>
+              <div className="ns-product-form-grid">
+                <div className="ns-product-main-column">
+                  <ProductSection
+                    icon={ClipboardList}
+                    title="Product information"
+                    description="Review and update the details customers use to identify this item."
+                    step="01"
                   >
-                    <option value="active">
-                      Active
-                    </option>
+                    <div className="ns-product-field-grid">
+                      <div className="ns-product-field-span-2">
+                        <TextInput
+                          id="edit-product-name"
+                          label="Product name"
+                          required
+                          value={form.name}
+                          maxLength={120}
+                          autoComplete="off"
+                          onChange={(event) => updateField("name", event.target.value)}
+                          error={errors.name}
+                        />
+                      </div>
+                      <TextInput
+                        id="edit-product-sku"
+                        label="SKU"
+                        required
+                        hint="Unique identifier"
+                        value={form.sku}
+                        maxLength={48}
+                        autoComplete="off"
+                        onChange={(event) => updateField("sku", event.target.value.toUpperCase())}
+                        error={errors.sku}
+                      />
+                      <TextInput
+                        id="edit-product-barcode"
+                        label="Barcode"
+                        hint="Optional"
+                        value={form.barcode}
+                        maxLength={64}
+                        inputMode="numeric"
+                        onChange={(event) => updateField("barcode", event.target.value)}
+                      />
+                      <div className="ns-product-field-span-2">
+                        <TextArea
+                          id="edit-product-description"
+                          label="Description"
+                          hint="Customer-friendly copy"
+                          value={form.description}
+                          maxLength={3000}
+                          onChange={(event) => updateField("description", event.target.value)}
+                        />
+                        <div className="ns-product-character-count">{form.description.length}/3000 characters</div>
+                      </div>
+                    </div>
+                  </ProductSection>
 
-                    <option value="draft">
-                      Draft
-                    </option>
-                  </select>
-
-                  <ChevronDownIcon />
-                </div>
-
-                <div className="mt-3 flex items-start gap-3 rounded-xl bg-slate-50 px-3.5 py-3">
-                  <span
-                    className={`mt-1 h-2 w-2 rounded-full ${
-                      form.status === "active"
-                        ? "bg-emerald-500"
-                        : "bg-slate-400"
-                    }`}
-                  />
-
-                  <p className="text-xs leading-5 text-slate-500">
-                    {form.status === "active"
-                      ? "This product is visible to customers."
-                      : "This product stays hidden until activated."}
-                  </p>
-                </div>
-              </SidebarCard>
-
-              {/* ORGANIZATION */}
-              <SidebarCard
-                title="Organization"
-                description="Update category, brand and tags."
-              >
-                <div className="space-y-5">
-
-                  <div className="relative">
-                    <SelectInput
-                      id="category"
-                      label="Category"
-                      required
-                      value={form.category}
-                      onChange={(event) =>
-                        updateField(
-                          "category",
-                          event.target.value
-                        )
-                      }
-                      error={errors.category}
-                    >
-                      <option value="">
-                        Select a category
-                      </option>
-
-                      {CATEGORY_OPTIONS.map((category) => (
-                        <option
-                          key={category.value}
-                          value={category.value}
-                        >
-                          {category.label}
-                        </option>
-                      ))}
-                    </SelectInput>
-
-                    <ChevronDownIcon />
-                  </div>
-
-                  <div className="relative">
-                    <SelectInput
-                      id="brand"
-                      label="Brand"
-                      value={form.brand}
-                      onChange={(event) =>
-                        updateField(
-                          "brand",
-                          event.target.value
-                        )
-                      }
-                    >
-                      <option value="">
-                        Select a brand
-                      </option>
-
-                      {BRAND_OPTIONS.map((brand) => (
-                        <option
-                          key={brand.value}
-                          value={brand.value}
-                        >
-                          {brand.label}
-                        </option>
-                      ))}
-                    </SelectInput>
-
-                    <ChevronDownIcon />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="tags"
-                      className="mb-2 block text-sm font-semibold text-slate-800"
-                    >
-                      Tags
-                    </label>
-
-                    <TagInput
-                      tags={tags}
-                      onChange={setTags}
-                      id="tags"
+                  <ProductSection
+                    icon={ImagePlus}
+                    title="Product media"
+                    description="Keep the current image or upload a replacement. PNG, JPG and WEBP files up to 5 MB are supported."
+                    step="02"
+                  >
+                    {imageUrl && (
+                      <div className="ns-edit-current-image">
+                        <div className="ns-edit-current-image-preview">
+                          <img src={imageUrl} alt={`Current image of ${product.name || "product"}`} />
+                        </div>
+                        <div className="ns-edit-current-image-copy">
+                          <strong>Current product image</strong>
+                          <span>This image stays in place unless you upload a replacement.</span>
+                        </div>
+                        <span className="ns-edit-current-image-status"><CheckCircle2 size={13} /> Saved</span>
+                      </div>
+                    )}
+                    <MediaDropzone
+                      value={image}
+                      onChange={handleImageChange}
+                      onError={(message) => showToast(message, "error")}
                     />
-                  </div>
-                </div>
-              </SidebarCard>
-
-              {/* FEATURED */}
-              <SidebarCard
-                title="Featured product"
-                description="Feature this item in curated sections."
-              >
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <p className="text-sm font-semibold text-slate-800">
-                      Show as featured
+                    <p className="ns-product-inline-note">
+                      <ShieldCheck size={14} />
+                      {image ? "A new image will be sent with this update." : "No new image selected. Your current product image will be preserved."}
                     </p>
+                  </ProductSection>
 
-                    <p className="mt-1 text-xs leading-5 text-slate-500">
-                      Highlight this product in curated sections.
-                    </p>
-                  </div>
+                  <ProductSection
+                    icon={CircleDollarSign}
+                    title="Pricing"
+                    description="Review the selling price and optional reference costs."
+                    step="03"
+                  >
+                    <div className="ns-product-field-grid ns-product-field-grid--three">
+                      <NumberInput
+                        id="edit-product-price"
+                        label="Selling price"
+                        required
+                        prefix="₹"
+                        step="0.01"
+                        value={form.price}
+                        onChange={(event) => updateField("price", event.target.value)}
+                        error={errors.price}
+                      />
+                      <NumberInput
+                        id="edit-product-compare-price"
+                        label="Compare-at price"
+                        hint="Optional"
+                        prefix="₹"
+                        step="0.01"
+                        value={form.compareAtPrice}
+                        onChange={(event) => updateField("compareAtPrice", event.target.value)}
+                        error={errors.compareAtPrice}
+                      />
+                      <NumberInput
+                        id="edit-product-cost"
+                        label="Cost per item"
+                        hint="Optional"
+                        prefix="₹"
+                        step="0.01"
+                        value={form.cost}
+                        onChange={(event) => updateField("cost", event.target.value)}
+                        error={errors.cost}
+                      />
+                    </div>
+                    <div className="ns-product-price-preview">
+                      <div className="ns-product-price-preview-main">
+                        <span>Customer-facing price</span>
+                        <strong>{currencyPreview}</strong>
+                        <small>Preview based on the current selling price.</small>
+                      </div>
+                      <span className="ns-product-currency-pill">INR · ₹</span>
+                    </div>
+                  </ProductSection>
 
-                  <Toggle
-                    className="cursor-pointer"
-                    checked={form.featured}
-                    onChange={(value) =>
-                      updateField("featured", value)
-                    }
-                  />
+                  <ProductSection
+                    icon={Truck}
+                    title="Inventory"
+                    description="Update available quantity and the low-stock threshold."
+                    step="04"
+                  >
+                    <div className="ns-product-field-grid ns-product-field-grid--two">
+                      <NumberInput
+                        id="edit-product-stock"
+                        label="Stock quantity"
+                        required={form.status !== "draft"}
+                        hint={form.status === "draft" ? "Optional for drafts" : "Whole number"}
+                        step="1"
+                        value={form.stockQuantity}
+                        onChange={(event) => updateField("stockQuantity", event.target.value)}
+                        error={errors.stockQuantity}
+                      />
+                      <NumberInput
+                        id="edit-product-low-stock"
+                        label="Low-stock threshold"
+                        hint="Whole number"
+                        step="1"
+                        value={form.lowStockThreshold}
+                        onChange={(event) => updateField("lowStockThreshold", event.target.value)}
+                        error={errors.lowStockThreshold}
+                      />
+                    </div>
+                    <div className="ns-product-inline-note">
+                      <Truck size={15} />
+                      The threshold helps identify products that may need replenishment.
+                    </div>
+                  </ProductSection>
                 </div>
-              </SidebarCard>
-            </aside>
-          </div>
-        </main>
-      </form>
-    </div>
+
+                <aside className="ns-product-side-column">
+                  <SidebarCard title="Publishing status" description="Control whether customers can see this product.">
+                    <SelectInput
+                      id="edit-product-status"
+                      label="Listing status"
+                      value={form.status}
+                      onChange={(event) => updateField("status", event.target.value)}
+                    >
+                      <option value="active">Active</option>
+                      <option value="draft">Draft</option>
+                    </SelectInput>
+                    <div className={`ns-product-status-message ${form.status === "active" ? "is-active" : "is-draft"}`}>
+                      <span className="ns-product-status-dot" />
+                      <p>{form.status === "active"
+                        ? "This product is currently set to be visible to customers."
+                        : "This product is marked as a draft and should remain unpublished, subject to your store's backend rules."}</p>
+                    </div>
+                  </SidebarCard>
+
+                  <SidebarCard title="Organization" description="Keep category, brand and tags organized.">
+                    <div className="ns-product-side-fields">
+                      <SelectInput
+                        id="edit-product-category"
+                        label="Category"
+                        required
+                        value={form.category}
+                        onChange={(event) => updateField("category", event.target.value)}
+                        error={errors.category}
+                      >
+                        <option value="">Select a category</option>
+                        {CATEGORY_OPTIONS.map((category) => (
+                          <option key={category.value} value={category.value}>{category.label}</option>
+                        ))}
+                      </SelectInput>
+                      <SelectInput
+                        id="edit-product-brand"
+                        label="Brand"
+                        value={form.brand}
+                        onChange={(event) => updateField("brand", event.target.value)}
+                      >
+                        <option value="">Select a brand</option>
+                        {BRAND_OPTIONS.map((brand) => (
+                          <option key={brand.value} value={brand.value}>{brand.label}</option>
+                        ))}
+                      </SelectInput>
+                      <div>
+                        <label className="ns-product-field-label" htmlFor="edit-product-tags">Tags</label>
+                        <TagInput id="edit-product-tags" tags={tags} onChange={handleTagsChange} />
+                        <p className="ns-product-field-hint">Press Enter or comma to add a tag.</p>
+                      </div>
+                    </div>
+                  </SidebarCard>
+
+                  <SidebarCard title="Featured product" description="Highlight this item in curated sections of your store.">
+                    <div className="ns-product-featured-row">
+                      <div>
+                        <strong>Show as featured</strong>
+                        <p>Use this for products you want to highlight.</p>
+                      </div>
+                      <Toggle
+                        checked={Boolean(form.featured)}
+                        onChange={(value) => updateField("featured", value)}
+                        label="Toggle featured product"
+                      />
+                    </div>
+                  </SidebarCard>
+
+                  <SidebarCard title="Product summary" description="Review the details before saving your changes.">
+                    <div className="ns-product-summary">
+                      <div className="ns-product-summary-icon"><PackageCheck size={20} /></div>
+                      <div className="ns-product-summary-name">{form.name.trim() || "Product name"}</div>
+                      <div className="ns-product-summary-meta">
+                        {brandLabel}<span />{categoryLabel}
+                      </div>
+                      <div className="ns-product-summary-bottom">
+                        <strong>{currencyPreview}</strong>
+                        <span>{stockPreview}</span>
+                      </div>
+                    </div>
+                    <div className="ns-product-completion-hint">
+                      <Sparkles size={14} />
+                      {hasChanges
+                        ? "You have unsaved changes. Review the form and save when ready."
+                        : "You're viewing the latest details currently loaded for this product."}
+                    </div>
+                  </SidebarCard>
+                </aside>
+              </div>
+
+              <div className="ns-product-form-footer">
+                <div className="ns-product-autosave-note">
+                  <ShieldCheck size={15} />
+                  <span>The existing product image is preserved unless you select a replacement. Your changes are sent only when you save.</span>
+                </div>
+                <div className="ns-product-footer-actions">
+                  <button type="button" className="ns-product-button ns-product-button--ghost" onClick={handleCancel} disabled={isSubmitting}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="ns-product-button ns-product-button--primary" disabled={isSubmitting}>
+                    {isSubmitting ? <span className="ns-product-spinner" aria-hidden="true" /> : <Save size={15} />}
+                    {isSubmitting ? "Saving changes…" : "Save changes"}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </>
+        )}
+      </div>
+    </AdminLayout>
   );
 }

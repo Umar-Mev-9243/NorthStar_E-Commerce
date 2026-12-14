@@ -1,7 +1,7 @@
 import "./App.css";
 import { useState } from "react";
 import { Outlet, useLocation, useNavigate, } from "react-router";
-import { useAuth } from "./context/AuthContext.jsx";
+import { useAuth } from "./context/AuthContextValue.js";
 import Loader from "./AuthLayout/Loader.jsx";
 import NorthstarWelcome from "./AuthLayout/NorthStarWelcome.jsx";
 import { FallingLeaves } from 'falling-leaves/react';

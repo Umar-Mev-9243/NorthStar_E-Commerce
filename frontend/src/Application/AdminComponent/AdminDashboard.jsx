@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
-import { useAuth } from "../../context/AuthContext.jsx";
-import { useToast } from "../../context/ToastContext.jsx";
+import { useAuth } from "../../context/AuthContextValue.js";
+import { useToast } from "../../context/ToastContextValue.js";
 import Profile from "./Profile.jsx";
 import Analytics from "./Analytics.jsx";
 import Customer from "./Customer.jsx";
 import Products from "./Product.jsx";
 import Orders from "./Order.jsx";
 import { useNavigate, useLocation } from "react-router";
-import { ASCIItoInitials } from "../../utils/ASCIItoInitials.js";
-import { timeAgo } from "../../utils/timeAgo.js";
+import AdminLayout from "./layout/AdminLayout.jsx";
+import OverviewDashboard from "./dashboard/OverviewDashboard.jsx";
 import { useCallback } from "react";
+import "../styles/admin-management.css";
 
 const COLORS = {
   red: "#D32F45",
@@ -441,8 +442,6 @@ export default function AdminDashboard() {
     location.state?.activeSection || "dashboard"
   );
 
-  const [collapsed, setCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
 
   const navigate = useNavigate();
@@ -467,6 +466,12 @@ export default function AdminDashboard() {
     );
   }, []);
 
+  const handleProductDeleted = useCallback((productId) => {
+    setProducts((currentProducts) =>
+      currentProducts.filter((product) => product._id !== productId)
+    );
+  }, []);
+
   useEffect(() => {
     (async () => {
       try {
@@ -474,9 +479,9 @@ export default function AdminDashboard() {
         setProducts(Allproducts);
       } catch (error) {
         showToast(
-          "get all product error: ",
-          error?.response?.data?.message || error.message,
-          "error"
+          error?.response?.data?.message || error?.message || "Unable to load products.",
+          "error",
+          "Products unavailable"
         );
       }
     })();
@@ -489,9 +494,9 @@ export default function AdminDashboard() {
         setOrders(allOrders.orders);
       } catch (error) {
         showToast(
-          "get all orders error: ",
-          error?.response?.data?.message || error.message,
-          "error"
+          error?.response?.data?.message || error?.message || "Unable to load orders.",
+          "error",
+          "Orders unavailable"
         );
 
         return;
@@ -507,8 +512,11 @@ export default function AdminDashboard() {
 
       } catch (error) {
         showToast(
-          "get new signup users error: " || error?.message,
-          "error"
+          error?.response?.data?.message ||
+            error?.message ||
+            "Unable to load customer information.",
+          "error",
+          "Customer data unavailable"
         );
       }
     })();
@@ -529,20 +537,20 @@ export default function AdminDashboard() {
     )
   }, [orders]);
 
-  const TopSellingProducts = [...(products || [])].sort((a, b) => {
-    return (
-      (unitSoldMap?.[b._id.toString()] || 0) - (unitSoldMap?.[a._id.toString()] || 0)
-    );
-  });
-
-  const completedorders = useMemo(() => {
-    return orders?.filter((order) => order.orderStatus === "delivered").length;
-  }, [orders]);
+  const topSellingProducts = useMemo(() => {
+    return [...(products || [])].sort((a, b) => {
+      const soldB = unitSoldMap?.[String(b?._id)] || 0;
+      const soldA = unitSoldMap?.[String(a?._id)] || 0;
+      return soldB - soldA;
+    });
+  }, [products, unitSoldMap]);
 
   const lowStockProducts = useMemo(() => {
-    return products?.filter(
-      (item) => item.stock <= item.lowStockThreshold
-    ) || [];
+    return (products || []).filter((item) => {
+      const stock = Number(item?.stock || 0);
+      const threshold = Number(item?.lowStockThreshold ?? 5);
+      return stock > 0 && stock <= threshold;
+    });
   }, [products]);
 
   //Total revenue calculation.
@@ -586,14 +594,15 @@ export default function AdminDashboard() {
   const monthlyRevenue = useMemo(() => {
     const revenueMap = {};
 
-    orders?.forEach((order) => {
-      const orderDate = new Date(order.createdAt);
+    (orders || [])
+      .filter((order) => String(order?.paymentStatus || "").toLowerCase() === "paid")
+      .forEach((order) => {
+        const orderDate = new Date(order.createdAt);
+        if (Number.isNaN(orderDate.getTime())) return;
 
-      const key = `${orderDate.getFullYear()}-${orderDate.getMonth()}`;
-
-      revenueMap[key] =
-        (revenueMap[key] || 0) + Number(order.totalAmount || 0);
-    });
+        const key = `${orderDate.getFullYear()}-${orderDate.getMonth()}`;
+        revenueMap[key] = (revenueMap[key] || 0) + Number(order.totalAmount || 0);
+      });
 
     const result = [];
     const today = new Date();
@@ -619,441 +628,38 @@ export default function AdminDashboard() {
   }, [orders]);
 
   const renderDashboard = () => (
-    <>
-      <div className="relative mb-7 overflow-hidden rounded-[24px] border border-neutral-200/80 bg-[linear-gradient(135deg,#ffffff_0%,#fffafb_100%)] p-6 shadow-[0_14px_40px_-24px_rgba(23,23,23,.34)] ring-1 ring-black/[0.02] md:p-7">
-        <div className="flex flex-col justify-between gap-5 md:flex-row md:items-center">
-          <div>
-            <p className="text-sm text-neutral-500">
-              {formattedDate}
-            </p>
-
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-neutral-950 md:text-[28px]">
-              Good morning, {user.name}.
-            </h1>
-
-            <p className="mt-2 max-w-2xl text-sm text-neutral-500">
-              Here’s what’s happening across your store today.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={HandleAddProduct}
-              className="cursor-pointer inline-flex items-center gap-2 rounded-xl bg-neutral-950 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-neutral-800"
-            >
-              <Icon name="plus" size={16} />
-              Add Product
-            </button>
-
-            <button
-              onClick={() => setActive("orders")}
-              className="cursor-pointer inline-flex items-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 py-2.5 text-sm font-medium text-neutral-800 hover:bg-neutral-50"
-            >
-              <Icon name="cart" size={16} />
-              View Orders
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Total Revenue"
-          value={`Rs.${totalRevenue?.toLocaleString()}`}
-          icon="chart"
-        />
-
-        <StatCard
-          label="Total Orders"
-          value={orders?.length || 0}
-          icon="cart"
-        />
-
-        <StatCard
-          label="Customers"
-          value={newSignupUsers?.length || 0}
-          icon="users"
-        />
-
-        <StatCard
-          label="Products"
-          value={products?.length || 0}
-          icon="box"
-          negative
-        />
-      </div>
-
-      <div className="mt-6 grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-        <section className="min-w-0 rounded-[22px] border border-neutral-200/80 bg-white p-5 shadow-[0_14px_36px_-24px_rgba(23,23,23,.28)] ring-1 ring-black/[0.02] md:p-6">
-          <SectionHeader
-            title="Revenue overview"
-            description="Monthly revenue performance for the last 12 months"
-            action={
-              <span className="text-xs text-neutral-500">
-                Last 12 months
-              </span>
-            }
-          />
-
-          <LineChart data={monthlyRevenue} />
-        </section>
-
-        <section className="min-w-0 rounded-[22px] border border-neutral-200/80 bg-white p-5 shadow-[0_14px_36px_-24px_rgba(23,23,23,.28)] ring-1 ring-black/[0.02] md:p-6">
-          <SectionHeader
-            title="Orders"
-            description="Orders placed this week"
-            action={
-              <span className="text-sm font-semibold text-neutral-900">
-                {WeeklyOrder?.length} orders
-              </span>
-            }
-          />
-
-          <BarChart values={values} />
-        </section>
-      </div>
-
-      <div className="mt-6 grid min-w-0 items-stretch gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <section className="min-w-0 flex min-h-[370px] flex-col overflow-hidden rounded-[22px] border border-neutral-200 bg-white p-5 shadow-[0_10px_30px_rgba(0,0,0,.035)] md:p-6">
-          <SectionHeader
-            title="Recent orders"
-            description="Latest customer purchases across your store"
-            action={
-              <button
-                onClick={() => setActive("orders")}
-                className="cursor-pointer text-sm font-semibold text-[#b5273c] hover:underline"
-              >
-                View all
-              </button>
-            }
-          />
-
-          <MiniTable type="orders" orders={orders} />
-        </section>
-
-        <section className="min-w-0 flex min-h-[370px] flex-col overflow-hidden rounded-[22px] border border-neutral-200 bg-white p-5 shadow-[0_10px_30px_rgba(0,0,0,.035)] md:p-6">
-          <SectionHeader
-            title="Low stock"
-            description="Products that need attention"
-            action={
-              <Badge tone="warning">
-                {lowStockProducts.length} items
-              </Badge>
-            }
-          />
-
-          <MiniTable
-            type="products"
-            product={lowStockProducts}
-          />
-        </section>
-      </div>
-
-      <div className="mt-6 grid min-w-0 items-stretch gap-6 lg:grid-cols-2">
-        {[
-
-          {
-            title: "Top selling products",
-            body: (
-              <div className="northstar-scrollbar max-h-[250px] space-y-2.5 overflow-y-auto overflow-x-hidden pr-1">
-                {TopSellingProducts?.map((p, i) => (
-                  <div
-                    key={p.sku}
-                    className="group flex items-center gap-3 rounded-xl border border-transparent px-2.5 py-2 transition-all hover:border-neutral-200 hover:bg-neutral-50/80"
-                  >
-                    <div className="grid size-10 place-items-center rounded-xl bg-neutral-100 text-xs font-semibold">
-                      0{i + 1}
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-neutral-900">
-                        {p.name}
-                      </p>
-
-                      <p className="mt-0.5 text-[11px] text-neutral-400">
-                        {unitSoldMap?.[p._id.toString()] || 0} units sold
-                      </p>
-                    </div>
-
-                    <span className="text-sm font-semibold">
-                      Rs.{p.price.toFixed(2)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ),
-          },
-
-
-          {
-            title: "Customer activity",
-            body: (
-              <div className="space-y-4">
-                <div className="flex gap-3">
-                  <span className="mt-1 size-2 rounded-full bg-emerald-500" />
-
-                  <div>
-                    <p className="text-sm font-medium">
-                      New customer signup
-                    </p>
-
-                    <p className="mt-0.5 text-[11px] text-neutral-400">
-                      {newSignupUsers?.[0]?.fullName} · {timeAgo(newSignupUsers?.[0]?.createdAt)}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex gap-3">
-                  <span className="mt-1 size-2 rounded-full bg-[#D32F45]" />
-
-                  <div>
-                    <p className="text-sm font-medium">
-                      Order completed
-                    </p>
-
-                    <p className="mt-0.5 text-[11px] text-neutral-400">
-                      #ORD-{completedorders?._id} · {timeAgo(completedorders?.createdAt)}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex gap-3">
-                  <span className="mt-1 size-2 rounded-full bg-amber-500" />
-
-                  <div>
-                    <p className="text-sm font-medium">
-                      Review received
-                    </p>
-
-                    <p className="mt-0.5 text-[11px] text-neutral-400">
-                      {products?.[0]?.rating} · {timeAgo(products?.[0]?.createdAt)}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            ),
-          },
-        ].map((card) => (
-          <section
-            key={card.title}
-            className="min-w-0 rounded-[22px] border border-neutral-200/80 bg-white p-5 shadow-[0_14px_36px_-24px_rgba(23,23,23,.28)] ring-1 ring-black/[0.02]"
-          >
-            <SectionHeader title={card.title} />
-
-            <div className="mt-4">
-              {card.body}
-            </div>
-          </section>
-        ))}
-      </div>
-    </>
+    <OverviewDashboard
+      user={user}
+      formattedDate={formattedDate}
+      totalRevenue={totalRevenue}
+      orders={orders}
+      products={products}
+      newSignupUsers={newSignupUsers}
+      monthlyRevenue={monthlyRevenue}
+      weeklyOrders={WeeklyOrder || []}
+      weeklyOrderValues={values}
+      lowStockProducts={lowStockProducts}
+      topSellingProducts={topSellingProducts}
+      unitSoldMap={unitSoldMap}
+      onAddProduct={HandleAddProduct}
+      onViewOrders={() => setActive("orders")}
+    />
   );
 
   const pageTitle =
-    navItems.find(([key]) => key === active)?.[1] ||
-    "Dashboard";
+    active === "profile"
+      ? "Profile"
+      : navItems.find(([key]) => key === active)?.[1] || "Dashboard";
 
   return (
-    <>
-      <style>{`
-        .northstar-scrollbar {
-          scrollbar-width: thin;
-          scrollbar-color: rgba(163, 163, 163, 0.55) transparent;
-          scrollbar-gutter: stable;
-        }
-
-        .northstar-scrollbar::-webkit-scrollbar {
-          width: 6px;
-          height: 6px;
-        }
-
-        .northstar-scrollbar::-webkit-scrollbar-track {
-          background: transparent;
-        }
-
-        .northstar-scrollbar::-webkit-scrollbar-thumb {
-          background: rgba(163, 163, 163, 0.45);
-          border-radius: 9999px;
-        }
-
-        .northstar-scrollbar::-webkit-scrollbar-thumb:hover {
-          background: rgba(115, 115, 115, 0.7);
-        }
-      `}</style>
-
-      <div className="min-h-screen bg-[#f7f7f8] text-neutral-900">
-        {mobileOpen && (
-          <button
-            aria-label="Close menu"
-            onClick={() => setMobileOpen(false)}
-            className="cursor-pointer fixed inset-0 z-40 bg-black/40 lg:hidden"
-          />
-        )}
-
-        <aside
-          className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-neutral-200 bg-white transition-transform duration-200 lg:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"
-            } ${collapsed ? "lg:w-[86px]" : ""}`}
-        >
-          <div className="flex h-20 items-center gap-3 border-b border-neutral-100 px-5">
-            <div className="grid size-10 place-items-center rounded-xl bg-neutral-950 text-sm font-bold text-white">
-              N
-            </div>
-
-            {!collapsed && (
-              <div>
-                <p className="font-semibold tracking-tight">
-                  North Star
-                </p>
-
-                <p className="text-[10px] uppercase tracking-[.22em] text-neutral-400">
-                  Admin Console
-                </p>
-              </div>
-            )}
-          </div>
-
-          <nav className="flex-1 space-y-1 px-3 py-5">
-            {navItems.map(([key, label]) => (
-              <button
-                key={key}
-                onClick={() => {
-                  setActive(key);
-                  setMobileOpen(false);
-                }}
-                className={`cursor-pointer group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${active === key
-                  ? "bg-[#fbecef] text-[#a62236]"
-                  : "text-neutral-500 hover:bg-neutral-50 hover:text-neutral-900"
-                  } ${collapsed ? "lg:justify-center" : ""}`}
-                title={collapsed ? label : undefined}
-              >
-                <Icon
-                  name={
-                    key === "dashboard"
-                      ? "dashboard"
-                      : key === "products"
-                        ? "box"
-                        : key === "categories"
-                          ? "layers"
-                          : key === "orders"
-                            ? "cart"
-                            : key === "customers"
-                              ? "users"
-                              : key === "analytics"
-                                ? "chart"
-                                : key === "reviews"
-                                  ? "star"
-                                  : key === "coupons"
-                                    ? "tag"
-                                    : "settings"
-                  }
-                />
-
-                {!collapsed && <span>{label}</span>}
-              </button>
-            ))}
-          </nav>
-
-          <div className="border-t border-neutral-100 p-3">
-            <div
-              className={`flex items-center gap-3 rounded-xl px-3 py-3 ${collapsed ? "justify-center" : ""
-                }`}
-            >
-              <div className="grid size-9 place-items-center rounded-full bg-[#171717] text-xs font-semibold text-white">
-                {ASCIItoInitials(user?.fullName || "Admin")}
-              </div>
-
-              {!collapsed && (
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">
-                    {user.fullName || "Admin"}
-                  </p>
-
-                  <p className="truncate text-xs text-neutral-400">
-                    Administrator
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-        </aside>
-
-        <div
-          className={`transition-all ${collapsed ? "lg:pl-[86px]" : "lg:pl-72"
-            }`}
-        >
-          <header className="sticky top-0 z-30 h-20 border-b border-neutral-200 bg-white/90 px-4 backdrop-blur md:px-6">
-            <div className="flex h-full items-center gap-4">
-              <button
-                onClick={() => setMobileOpen(true)}
-                className="cursor-pointer rounded-xl border border-neutral-200 p-2 lg:hidden"
-              >
-                <Icon name="menu" />
-              </button>
-
-              <button
-                onClick={() => setCollapsed((v) => !v)}
-                className="cursor-pointer hidden rounded-xl border border-neutral-200 p-2 lg:block"
-              >
-                <Icon name="menu" size={18} />
-              </button>
-
-              <div className="hidden sm:block">
-                <p className="mt-0.5 text-[11px] text-neutral-400">
-                  Workspace
-                </p>
-
-                <p className="text-sm font-semibold">
-                  {pageTitle}
-                </p>
-              </div>
-
-              <div className="group relative ml-auto hidden w-full max-w-lg flex-1 md:block">
-                <div className="absolute inset-0 rounded-xl bg-[#B11226] opacity-0 transition-all duration-300 ease-out group-hover:translate-x-1.5 group-hover:translate-y-1.5 group-hover:opacity-100" />
-
-                <div className="relative z-10 flex h-11 items-center overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm transition-all duration-300 ease-out group-hover:-translate-x-0.5 group-hover:-translate-y-0.5 group-hover:border-[#B11226]/30 group-hover:shadow-[0_8px_24px_rgba(177,18,38,0.10)] focus-within:border-[#B11226]/40 focus-within:ring-4 focus-within:ring-[#B11226]/10">
-                  <span className="ml-3.5 flex shrink-0 items-center text-neutral-400 transition-colors duration-200 group-focus-within:text-[#B11226]">
-                    <Icon name="search" size={17} />
-                  </span>
-
-                  <input
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search orders, products, customers"
-                    aria-label="Search orders, products and customers"
-                    className="h-full min-w-0 flex-1 appearance-none rounded-xl border-0 bg-transparent py-2.5 pl-4 pr-4 text-sm text-neutral-900 outline-none ring-0 placeholder:text-neutral-400 focus:border-0 focus:outline-none focus:ring-0 selection:bg-[#B11226]/10 selection:text-[#B11226]"
-                  />
-                </div>
-              </div>
-
-              <button className="cursor-pointer relative rounded-xl border border-neutral-200 p-2.5 hover:bg-neutral-50">
-                <Icon name="bell" />
-              </button>
-
-              <div className="hidden h-8 w-px bg-neutral-200 sm:block" />
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActive("profile")}
-                  className="cursor-pointer flex items-center gap-2 rounded-xl p-1.5 transition hover:bg-neutral-50"
-                >
-                  <div className="grid size-9 place-items-center rounded-full bg-neutral-900 text-xs font-semibold text-white">
-                    {ASCIItoInitials(user?.fullName || "Admin")}
-                  </div>
-
-                  <span className="hidden max-w-32 truncate text-sm font-medium sm:block">
-                    {user?.fullName || "Administrator"}
-                  </span>
-
-                  <Icon name="chevron" size={15} />
-                </button>
-
-                <Icon name="chevron" size={15} />
-              </div>
-            </div>
-          </header>
-
-          <main className="mx-auto max-w-[1600px] p-4 md:p-6 xl:p-8">
+    <AdminLayout
+      user={user}
+      activeKey={active}
+      pageTitle={pageTitle}
+      query={query}
+      onQueryChange={setQuery}
+      onNavigate={setActive}
+    >
             {message && (
               <p className="mt-3 rounded-lg border border-green-500/20 bg-green-500/10 px-3 py-2 text-sm text-green-400">
                 {message}
@@ -1062,7 +668,9 @@ export default function AdminDashboard() {
 
             {active === "dashboard" && renderDashboard()}
             {active === "orders" && ( <Orders orders={orders} onOrderDeleted={handleOrderDeleted} /> )}
-            {active === "products" && <Products products={products} />}
+            {active === "products" && (
+              <Products products={products} onProductDeleted={handleProductDeleted} />
+            )}
             {active === "customers" && <Customer />}
             {active === "analytics" && (<Analytics orders={orders} products={products} newSignupUsers={newSignupUsers} />)}
             {active === "profile" && <Profile />}
@@ -1094,9 +702,6 @@ export default function AdminDashboard() {
                   </button>
                 </section>
               )}
-          </main>
-        </div>
-      </div>
-    </>
+    </AdminLayout>
   );
 }

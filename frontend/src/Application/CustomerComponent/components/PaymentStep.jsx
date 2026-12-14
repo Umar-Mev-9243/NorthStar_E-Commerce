@@ -1,7 +1,7 @@
 import React from "react";
 import OrderSummary from "./OrderSummary";
-import { useToast } from "../../../context/ToastContext";
-import { useAuth } from "../../../context/AuthContext";
+import { useToast } from "../../../context/ToastContextValue.js";
+import { useAuth } from "../../../context/AuthContextValue.js";
 
 export default function PaymentStep({
   user,
